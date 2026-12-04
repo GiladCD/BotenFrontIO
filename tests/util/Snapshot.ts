@@ -1,5 +1,5 @@
-import { GameMap } from "@openfront/engine-api/game/GameMap";
 import { MapManifest } from "@openfront/engine-api/game/MapFiles";
+import { GameMapImpl } from "@openfront/engine-lib/game/GameMapImpl";
 import { genTerrainFromBin } from "@openfront/engine-lib/game/TerrainMapLoader";
 import { TileSet } from "@openfront/engine-lib/game/TileSet";
 import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
@@ -25,6 +25,7 @@ import { decodeSnapshotValue } from "@openfront/engine/snapshot/SnapshotCodec";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { mapPreparers, PrepareMaps } from "./MapPrep";
 import { TestConfig } from "./TestConfig";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -32,7 +33,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 /** Loads a test map fresh (unshared), as setup() does. */
 async function loadTestMaps(
   mapName: string,
-): Promise<{ gameMap: GameMap; miniGameMap: GameMap }> {
+): Promise<{ gameMap: GameMapImpl; miniGameMap: GameMapImpl }> {
   const dir = path.join(__dirname, `../testdata/maps/${mapName}`);
   const manifest = JSON.parse(
     fs.readFileSync(path.join(dir, "manifest.json"), "utf8"),
@@ -57,8 +58,10 @@ export async function restoreTestGame(
   bytes: Uint8Array,
   mapName: string,
   ConfigClass: typeof EngineConfig = TestConfig,
+  prepareMaps?: PrepareMaps,
 ): Promise<Game> {
   const maps = await loadTestMaps(mapName);
+  prepareMaps?.(maps.gameMap, maps.miniGameMap);
   return restoreGame(bytes, {
     config: (gc) => new ConfigClass(gc, false),
     ...maps,
@@ -75,6 +78,7 @@ export async function roundTrip(game: Game, mapName: string) {
     bytes,
     mapName,
     game.config().constructor as typeof EngineConfig,
+    mapPreparers.get(game),
   );
   return { bytes, restored, again: snapshotGame(restored) };
 }

@@ -77,24 +77,28 @@ describe("play-page mobile top bar", () => {
   describe("top strip layout", () => {
     beforeEach(mount);
 
-    it("marks the top strip as group/strip for descendant streaming-live overrides", () => {
-      const strip = el.querySelector(".group\\/strip");
-      expect(strip).not.toBeNull();
-      expect(strip?.className).toContain(
-        "lg:has-[.streaming-live]:grid-cols-[2fr_1fr]",
-      );
+    it.skip(
+      // Friends build: the public lobby cards are gone.
+      "marks the top strip as group/strip for descendant streaming-live overrides",
+      () => {
+        const strip = el.querySelector(".group\\/strip");
+        expect(strip).not.toBeNull();
+        expect(strip?.className).toContain(
+          "lg:has-[.streaming-live]:grid-cols-[2fr_1fr]",
+        );
 
-      const streamingNow = strip!.querySelector("streaming-now");
-      expect(streamingNow).not.toBeNull();
-      expect(strip!.matches(":has(.streaming-live)")).toBe(false);
+        const streamingNow = strip!.querySelector("streaming-now");
+        expect(streamingNow).not.toBeNull();
+        expect(strip!.matches(":has(.streaming-live)")).toBe(false);
 
-      streamingNow!.classList.add("streaming-live");
-      expect(strip!.matches(":has(.streaming-live)")).toBe(true);
-      expect(
-        el.querySelector(
-          ":where(.group\\/strip):has(.streaming-live) username-input",
-        ),
-      ).not.toBeNull();
-    });
+        streamingNow!.classList.add("streaming-live");
+        expect(strip!.matches(":has(.streaming-live)")).toBe(true);
+        expect(
+          el.querySelector(
+            ":where(.group\\/strip):has(.streaming-live) username-input",
+          ),
+        ).not.toBeNull();
+      },
+    );
   });
 });

@@ -38,3 +38,10 @@ records/*
 
 # Built packages (npm run build:cosmetic-preview)
 dist/
+
+# Boten Front desktop app build output
+/desktop/node_modules/
+/desktop/build/
+/desktop/out/
+/desktop/static
+/BotenFront-*.zip

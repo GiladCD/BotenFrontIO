@@ -211,7 +211,7 @@ export class NukeExecution implements Execution {
       // launch from the MIRV separation point, not a silo).
       this.src ??= spawn;
       const silo = this.player
-        .units(UnitType.MissileSilo)
+        .units(UnitType.MissileSilo, UnitType.Submarine)
         .find((silo) => silo.tile() === spawn);
       // Stacked purchases launch several nukes across ticks; delay each missile
       // so launches from the same silo trail each other instead of overlapping,

@@ -1639,15 +1639,69 @@ export class PlayerImpl implements Player {
         return this.tradeShipSpawn(targetTile);
       case UnitType.Train:
         return this.landBasedUnitSpawn(targetTile);
+      case UnitType.CruiseMissile:
+        return this.strikeSpawn(targetTile, unitType);
+      case UnitType.Submarine:
+        return this.warshipSpawn(targetTile);
       case UnitType.MissileSilo:
       case UnitType.DefensePost:
       case UnitType.SAMLauncher:
       case UnitType.City:
       case UnitType.Factory:
         return this.landBasedStructureSpawn(targetTile, validTiles);
+      case UnitType.SonarStation:
+        // On the coast, like a port.
+        return this.portSpawn(targetTile, validTiles);
+      case UnitType.OilRig:
+        return this.oilRigSpawn(targetTile, validTiles);
+      case UnitType.NavalMine:
+        return this.navalMineSpawn(targetTile);
       default:
         assertNever(unitType);
     }
+  }
+
+  /**
+   * Where a strike on `tile` launches from: the closest ready launcher in
+   * range: a missile silo or a submarine. The target must belong to someone
+   * this player may attack (open water and wilderness are fair game, for
+   * ships), and the blast must not reach a friendly structure: unlike a nuke,
+   * a strike never breaks an alliance, so it may not hurt one either.
+   */
+  strikeSpawn(tile: TileRef, type: UnitType): TileRef | false {
+    const mg = this.mg;
+    if (mg.isSpawnImmunityActive() || mg.isImpassable(tile)) {
+      return false;
+    }
+    const owner = mg.owner(tile);
+    if (owner === this) {
+      return false;
+    }
+    if (owner.isPlayer() && !this.canAttackPlayer(owner)) {
+      return false;
+    }
+    const config = mg.config();
+    const hitsFriend = mg.anyUnitNearby(
+      tile,
+      config.cruiseMissileMagnitude().outer,
+      Structures.types,
+      (unit) => unit.owner() === this || this.isFriendly(unit.owner()),
+    );
+    if (hitsFriend) {
+      return false;
+    }
+    const range = config.strikeRange(type);
+    const launchers = this.units(UnitType.MissileSilo, UnitType.Submarine);
+    const launcher = findClosestBy(
+      launchers,
+      (l) => mg.euclideanDistSquared(l.tile(), tile),
+      (l) =>
+        l.isActive() &&
+        !l.isUnderConstruction() &&
+        !l.isInCooldown() &&
+        mg.euclideanDistSquared(l.tile(), tile) <= range * range,
+    );
+    return launcher?.tile() ?? false;
   }
 
   nukeSpawn(tile: TileRef, nukeType: UnitType): TileRef | false {
@@ -1690,8 +1744,13 @@ export class PlayerImpl implements Player {
       }
     }
 
-    // only get missilesilos that are not on cooldown and not under construction
-    const readySilos = this.units(UnitType.MissileSilo).filter(
+    // only get missilesilos that are not on cooldown and not under construction;
+    // submarines can fire atom bombs too, but not the bigger nukes
+    const readySilos = this.units(
+      nukeType === UnitType.AtomBomb
+        ? [UnitType.MissileSilo, UnitType.Submarine]
+        : [UnitType.MissileSilo],
+    ).filter(
       (silo) =>
         silo.isActive() && !silo.isInCooldown() && !silo.isUnderConstruction(),
     );
@@ -1705,7 +1764,8 @@ export class PlayerImpl implements Player {
   portSpawn(tile: TileRef, validTiles: TileRef[] | null): TileRef | false {
     const tiles = validTiles ?? this.validStructureSpawnTiles(tile);
     for (const t of tiles) {
-      if (this.mg.isShore(t)) {
+      // Oil pockets are for oil rigs only.
+      if (this.mg.isShore(t) && !this.mg.isOilPocket(t)) {
         return t;
       }
     }
@@ -1740,10 +1800,8 @@ export class PlayerImpl implements Player {
     validTiles: TileRef[] | null = null,
   ): TileRef | false {
     const tiles = validTiles ?? this.validStructureSpawnTiles(tile);
-    if (tiles.length === 0) {
-      return false;
-    }
-    return tiles[0];
+    // Oil pockets are for oil rigs only.
+    return tiles.find((t) => !this.mg.isOilPocket(t)) ?? false;
   }
 
   private validStructureSpawnTiles(tile: TileRef): TileRef[] {
@@ -1818,8 +1876,93 @@ export class PlayerImpl implements Player {
     return valid;
   }
 
+  /**
+   * An oil rig goes on the shore of an oil pocket the player owns, so its
+   * tankers can put to sea straight from it.
+   */
+  oilRigSpawn(tile: TileRef, validTiles: TileRef[] | null): TileRef | false {
+    const tiles = validTiles ?? this.validStructureSpawnTiles(tile);
+    for (const t of tiles) {
+      if (
+        this.mg.isOilPocket(t) &&
+        this.mg.isShore(t) &&
+        !this.pocketHasRig(t)
+      ) {
+        return t;
+      }
+    }
+    return false;
+  }
+
+  /** Whether the oil pocket the tile is on already has a rig (anyone's). */
+  private pocketHasRig(tile: TileRef): boolean {
+    const x = this.mg.x(tile);
+    const y = this.mg.y(tile);
+    const pocket = this.mg
+      .oilPockets()
+      .find(
+        (p) => Math.abs(x - p.x) <= p.radius && Math.abs(y - p.y) <= p.radius,
+      );
+    if (pocket === undefined) return false;
+    return this.mg.anyUnitNearby(
+      this.mg.ref(pocket.x, pocket.y),
+      pocket.radius * 2,
+      [UnitType.OilRig],
+      () => true,
+      undefined,
+      true,
+    );
+  }
+
+  /**
+   * A mine goes on open water near the player's own land, not too close to
+   * another mine.
+   */
+  navalMineSpawn(tile: TileRef): TileRef | false {
+    const mg = this.mg;
+    if (!mg.isWater(tile)) return false;
+    const config = mg.config();
+    if (
+      mg.anyUnitNearby(
+        tile,
+        config.navalMineSpacing(),
+        [UnitType.NavalMine],
+        () => true,
+        undefined,
+        true,
+      )
+    ) {
+      return false;
+    }
+    const range = config.navalMinePlacementRange();
+    const map = mg.map();
+    const cx = map.x(tile);
+    const cy = map.y(tile);
+    const id = this.smallID();
+    for (
+      let y = Math.max(0, cy - range);
+      y <= Math.min(map.height() - 1, cy + range);
+      y++
+    ) {
+      for (
+        let x = Math.max(0, cx - range);
+        x <= Math.min(map.width() - 1, cx + range);
+        x++
+      ) {
+        const dx = x - cx;
+        const dy = y - cy;
+        if (dx * dx + dy * dy > range * range) continue;
+        if (map.ownerID(map.ref(x, y)) === id) return tile;
+      }
+    }
+    return false;
+  }
+
   tradeShipSpawn(targetTile: TileRef): TileRef | false {
-    return this.units(UnitType.Port).find((u) => u.tile() === targetTile)
+    // From a port, or an oil rig's tanker.
+    return this.units(UnitType.Port, UnitType.OilRig).find(
+      (u) => u.tile() === targetTile,
+    )
       ? targetTile
       : false;
   }

@@ -176,6 +176,96 @@ export class Config {
     return 30;
   }
 
+  /**
+   * Ticks a submarine shows itself before it fires a cruise missile: it
+   * surfaces and flashes red, visible to everyone, so enemies can react.
+   */
+  subRevealBeforeLaunchTicks(): number {
+    return 5 * 10;
+  }
+
+  /** Ticks a submarine stays visible after its cruise missile is away. */
+  subRevealAfterLaunchTicks(): number {
+    return 5 * 10;
+  }
+
+  /**
+   * Radius in which a sonar station spots enemy submarines. A small circle,
+   * about a third of a level-1 SAM's, so subs can still slip past a coast
+   * that is only partly covered.
+   */
+  sonarRange(): number {
+    return 25;
+  }
+
+  /** Ticks between oil tankers leaving one oil rig. */
+  oilTankerInterval(): number {
+    return 40 * 10;
+  }
+
+  /** Tiles from a mine at which an enemy ship sets it off. */
+  navalMineTriggerRange(): number {
+    return 3;
+  }
+
+  /**
+   * Damage a mine does to a warship. Transports sink
+   * outright; a full-health warship survives one mine.
+   */
+  navalMineWarshipDamage(): number {
+    return 600;
+  }
+
+  /** How far from a player's own land a mine may be laid. */
+  navalMinePlacementRange(): number {
+    return 20;
+  }
+
+  /** Mines need at least this many tiles between them. */
+  navalMineSpacing(): number {
+    return 4;
+  }
+
+  /** Tiles a cruise missile flies per tick. */
+  strikeSpeed(type: UnitType): number {
+    if (type === UnitType.CruiseMissile) return 6;
+    throw new Error(`Not a strike: ${type}`);
+  }
+
+  /** Furthest a cruise missile can reach from its launcher (euclidean). */
+  strikeRange(type: UnitType): number {
+    if (type === UnitType.CruiseMissile) return 450;
+    throw new Error(`Not a strike: ${type}`);
+  }
+
+  /**
+   * A cruise missile's blast. Everything not friendly inside `outer`
+   * (structures, ships) is destroyed; land inside `inner` is knocked out of
+   * its owner's hands. Big enough for one structure, far smaller than an
+   * atom bomb's 12/30.
+   */
+  cruiseMissileMagnitude(): NukeMagnitude {
+    return { inner: 3, outer: 5 };
+  }
+
+  /**
+   * How close a cruise missile may come to an enemy SAM site before its
+   * gatling gun shreds it: the SAM's whole range, the circle the game draws
+   * round it. The gun has no cooldown: it downs every cruise missile that
+   * enters this range.
+   */
+  samGatlingRange(level: number): number {
+    return this.samRange(level);
+  }
+
+  /**
+   * Extra tiles a cruise missile keeps between its route and the edge of an
+   * enemy SAM's gun range when it plans its way around it.
+   */
+  cruiseRouteClearance(): number {
+    return 6;
+  }
+
   isUnitDisabled(unitType: UnitType): boolean {
     return this._gameConfig.disabledUnits?.includes(unitType) ?? false;
   }
@@ -247,6 +337,18 @@ export class Config {
           upgradable: true,
         };
         break;
+      case UnitType.Submarine:
+        // Half a warship: two warship shells sink it.
+        info = { maxHealth: 500 };
+        break;
+      case UnitType.SonarStation:
+      case UnitType.OilRig:
+        info = { constructionDuration: this.instantBuild() ? 0 : 5 * 10 };
+        break;
+      case UnitType.NavalMine:
+        info = { constructionDuration: this.instantBuild() ? 0 : 2 * 10 };
+        break;
+      case UnitType.CruiseMissile:
       case UnitType.TransportShip:
       case UnitType.SAMMissile:
       case UnitType.AtomBomb:

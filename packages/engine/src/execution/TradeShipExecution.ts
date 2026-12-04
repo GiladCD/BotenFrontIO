@@ -24,6 +24,11 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 
+/**
+ * A trade ship from one player's port to another's, or (`oil`) an oil
+ * tanker from an oil rig to its owner's own port, which pays only the owner.
+ * Either can be captured on the way by an enemy warship.
+ */
 export class TradeShipExecution implements Execution {
   private active = true;
   private mg: Game;
@@ -38,6 +43,7 @@ export class TradeShipExecution implements Execution {
     private origOwner: Player,
     private srcPort: Unit,
     private _dstPort: Unit,
+    private oil = false,
   ) {}
 
   init(mg: Game, ticks: number): void {
@@ -65,7 +71,9 @@ export class TradeShipExecution implements Execution {
         targetUnit: this._dstPort,
         lastSetSafeFromPirates: ticks,
       });
-      this.mg.stats().boatSendTrade(this.origOwner, this._dstPort.owner());
+      if (!this.oil) {
+        this.mg.stats().boatSendTrade(this.origOwner, this._dstPort.owner());
+      }
     }
 
     if (!this.tradeShip.isActive()) {
@@ -91,7 +99,7 @@ export class TradeShipExecution implements Execution {
 
     // If a player captures another player's port while trading we should delete
     // the ship.
-    if (dstPortOwner.id() === this.srcPort.owner().id()) {
+    if (!this.oil && dstPortOwner.id() === this.srcPort.owner().id()) {
       this.tradeShip.delete(false);
       this.active = false;
       return;
@@ -99,7 +107,10 @@ export class TradeShipExecution implements Execution {
 
     if (
       !this.wasCaptured &&
-      (!this._dstPort.isActive() || !tradeShipOwner.canTrade(dstPortOwner))
+      (!this._dstPort.isActive() ||
+        (this.oil
+          ? dstPortOwner !== this.origOwner
+          : !tradeShipOwner.canTrade(dstPortOwner)))
     ) {
       this.tradeShip.delete(false);
       this.active = false;
@@ -183,9 +194,13 @@ export class TradeShipExecution implements Execution {
   private complete() {
     this.active = false;
     this.tradeShip!.delete(false);
-    const gold = this.mg
-      .config()
-      .tradeShipGold(this.tilesTraveled, this.tradeShip!.owner());
+    const gold = this.oil
+      ? this.mg
+          .config()
+          .oilTankerGold(this.tilesTraveled, this.tradeShip!.owner())
+      : this.mg
+          .config()
+          .tradeShipGold(this.tilesTraveled, this.tradeShip!.owner());
 
     if (this.wasCaptured && this.tradeShip!.owner() === this.origOwner) {
       // Retaken by its original owner: the payout stands, but nobody pirated it.
@@ -209,6 +224,8 @@ export class TradeShipExecution implements Execution {
       this.mg
         .stats()
         .boatCapturedTrade(this.tradeShip!.owner(), this.origOwner, gold);
+    } else if (this.oil) {
+      this.origOwner.addGold(gold, this._dstPort.tile());
     } else {
       this.srcPort.owner().addGold(gold, this.srcPort.tile());
       this._dstPort.owner().addGold(gold, this._dstPort.tile());
@@ -250,6 +267,7 @@ export class TradeShipExecution implements Execution {
       origOwner: w.player(this.origOwner),
       srcPort: w.unit(this.srcPort),
       dstPort: w.unit(this._dstPort),
+      oil: this.oil,
     });
   }
 
@@ -267,6 +285,7 @@ export class TradeShipExecution implements Execution {
     this.origOwner = r.player(s.origOwner);
     this.srcPort = r.unit(s.srcPort);
     this._dstPort = r.unit(s.dstPort);
+    this.oil = s.oil;
   }
 }
 
@@ -283,6 +302,7 @@ const TradeShipExecutionStateSchema = z.object({
   origOwner: zPlayerRef(),
   srcPort: zRef(),
   dstPort: zRef(),
+  oil: z.boolean().default(false),
 });
 type TradeShipExecutionState = z.infer<typeof TradeShipExecutionStateSchema>;
 

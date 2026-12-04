@@ -1,3 +1,20 @@
+# Boten Front
+
+**Boten Front** is a modded copy of [OpenFront](https://github.com/openfrontio/OpenFrontIO), made to play with friends. This repository is its full source code, shared under the same license as OpenFront (AGPL-3.0, see [LICENSE](LICENSE)). All credit for the original game goes to OpenFront and its contributors.
+
+What the mod changes:
+
+- Stealth submarines. They reveal themselves for 10 seconds when they fire a cruise missile, and enemy warships can sink them then.
+- Cruise missiles that route around SAM coverage, with price creep for each one fired.
+- Oil pockets: small islands in the ocean where you can build oil rigs. The rigs send oil tankers to your ports, and enemies can capture the tankers.
+- Sonar stations, which reveal subs, and naval mines.
+- Planes, airfields, public lobbies and ads removed.
+- A desktop app (`desktop/`) for hosting and joining private games, and a mode that lets a phone host a game on its Wi-Fi (`src/server/SingleProcessHost.ts`).
+
+Ready-to-play builds for Android and Windows: https://github.com/GiladCD/boten-front/releases
+
+---
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="proprietary/images/OpenFrontLogoDark.svg">

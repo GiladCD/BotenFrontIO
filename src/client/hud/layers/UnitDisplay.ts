@@ -32,11 +32,19 @@ import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
 /** Why a unit can or cannot be picked: no gold for it, or something it needs is missing. */
 type BuildState = "ready" | "poor" | "locked";
 
+/** The structure a locked unit is waiting for, by its translation key. */
+const REQUIRED_STRUCTURE_KEYS: Partial<Record<UnitType, string>> = {
+  [UnitType.Warship]: "unit_type.port",
+  [UnitType.Submarine]: "unit_type.port",
+};
+
 /** What picking a unit depends on, read once per render. */
 interface BuildNeeds {
   gold: Gold;
   hasSilo: boolean;
   hasPort: boolean;
+  /** Submarines fire atom bombs and cruise missiles, like a silo. */
+  hasSubmarine: boolean;
 }
 
 // Look. Sizes, colours, radii and spacing of each part live here, so a
@@ -106,6 +114,10 @@ export class UnitDisplay extends LitElement implements Controller {
   private _cities = 0;
   private _warships = 0;
   private _factories = 0;
+  private _submarines = 0;
+  private _sonars = 0;
+  private _oilRigs = 0;
+  private _mines = 0;
   private _missileSilo = 0;
   private _port = 0;
   private _defensePost = 0;
@@ -602,19 +614,25 @@ export class UnitDisplay extends LitElement implements Controller {
       gold: player?.gold() ?? 0n,
       hasSilo: (player?.units(UnitType.MissileSilo).length ?? 0) > 0,
       hasPort: (player?.units(UnitType.Port).length ?? 0) > 0,
+      hasSubmarine: (player?.units(UnitType.Submarine).length ?? 0) > 0,
     };
   }
 
-  // A missing silo or port wins over missing gold: more gold would not help.
+  // A missing silo or port wins over missing gold: more gold would
+  // not help.
   private buildState(item: UnitType, needs = this.buildNeeds()): BuildState {
     if (this.game?.config().isUnitDisabled(item)) return "locked";
     switch (item) {
-      case UnitType.AtomBomb:
       case UnitType.HydrogenBomb:
       case UnitType.MIRV:
         if (!needs.hasSilo) return "locked";
         break;
+      case UnitType.AtomBomb:
+      case UnitType.CruiseMissile:
+        if (!needs.hasSilo && !needs.hasSubmarine) return "locked";
+        break;
       case UnitType.Warship:
+      case UnitType.Submarine:
         if (!needs.hasPort) return "locked";
         break;
     }
@@ -633,7 +651,7 @@ export class UnitDisplay extends LitElement implements Controller {
     if (state === "poor") return translateText("build_menu.not_enough_money");
     return translateText("build_menu.requires", {
       unit: translateText(
-        item === UnitType.Warship ? "unit_type.port" : "unit_type.missile_silo",
+        REQUIRED_STRUCTURE_KEYS[item] ?? "unit_type.missile_silo",
       ),
     });
   }
@@ -661,6 +679,10 @@ export class UnitDisplay extends LitElement implements Controller {
     this._samLauncher = player.totalUnitLevels(UnitType.SAMLauncher);
     this._factories = player.totalUnitLevels(UnitType.Factory);
     this._warships = player.totalUnitLevels(UnitType.Warship);
+    this._submarines = player.units(UnitType.Submarine).length;
+    this._sonars = player.units(UnitType.SonarStation).length;
+    this._oilRigs = player.units(UnitType.OilRig).length;
+    this._mines = player.units(UnitType.NavalMine).length;
     this.requestUpdate();
   }
 
@@ -759,6 +781,46 @@ export class UnitDisplay extends LitElement implements Controller {
               UnitType.Warship,
               "warship",
               this.getHotkey("buildWarship", "Digit7"),
+              needs,
+            )}
+            ${this.renderUnitItem(
+              "submarine",
+              this._submarines,
+              UnitType.Submarine,
+              "submarine",
+              this.getHotkey("buildSubmarine", "Shift+Digit1"),
+              needs,
+            )}
+            ${this.renderUnitItem(
+              "cruise-missile",
+              null,
+              UnitType.CruiseMissile,
+              "cruise_missile",
+              this.getHotkey("buildCruiseMissile", "Shift+Digit2"),
+              needs,
+            )}
+            ${this.renderUnitItem(
+              "sonar",
+              this._sonars,
+              UnitType.SonarStation,
+              "sonar_station",
+              this.getHotkey("buildSonarStation", "Shift+Digit3"),
+              needs,
+            )}
+            ${this.renderUnitItem(
+              "oil-rig",
+              this._oilRigs,
+              UnitType.OilRig,
+              "oil_rig",
+              this.getHotkey("buildOilRig", "Shift+Digit4"),
+              needs,
+            )}
+            ${this.renderUnitItem(
+              "naval-mine",
+              this._mines,
+              UnitType.NavalMine,
+              "naval_mine",
+              this.getHotkey("buildNavalMine", "Shift+Digit5"),
               needs,
             )}
             ${this.renderUnitItem(

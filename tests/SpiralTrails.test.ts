@@ -55,6 +55,8 @@ function makeUnit(
     samUpgradeStartRange: null,
     samUpgradeTargetLevel: null,
     samUpgradeDuration: null,
+    subRevealed: false,
+    subLaunching: false,
   };
 }
 

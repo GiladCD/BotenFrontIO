@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    />
+    <title>Boten Front</title>
+    <style>
+      :root {
+        --bg: #0b1220;
+        --panel: #121b2e;
+        --line: #22304d;
+        --text: #e8eefc;
+        --muted: #8fa0c2;
+        --blue: #1e88e5;
+        --blue-hi: #42a5f5;
+        --green: #2e9e5b;
+        --red: #e05252;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", system-ui, sans-serif;
+        background: radial-gradient(
+          1200px 600px at 50% -10%,
+          #17305a 0%,
+          var(--bg) 60%
+        );
+        color: var(--text);
+        min-height: 100vh;
+      }
+      main {
+        max-width: 680px;
+        margin: 0 auto;
+        padding: 28px 24px 40px;
+      }
+      h1 {
+        font-size: 28px;
+        letter-spacing: 0.06em;
+        margin: 0 0 4px;
+      }
+      h1 span {
+        color: var(--blue-hi);
+      }
+      .sub {
+        color: var(--muted);
+        margin: 0 0 24px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 20px;
+        margin-bottom: 16px;
+      }
+      .card h2 {
+        margin: 0 0 6px;
+        font-size: 18px;
+      }
+      .card p {
+        margin: 0 0 14px;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.45;
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      input {
+        flex: 1;
+        background: #0a1222;
+        border: 1px solid var(--line);
+        color: var(--text);
+        border-radius: 8px;
+        padding: 11px 12px;
+        font-size: 15px;
+        outline: none;
+      }
+      input:focus {
+        border-color: var(--blue);
+      }
+      input.port {
+        flex: 0 0 96px;
+      }
+      button {
+        background: var(--blue);
+        border: 0;
+        color: white;
+        font-weight: 600;
+        font-size: 15px;
+        padding: 11px 18px;
+        border-radius: 8px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      button:hover {
+        background: var(--blue-hi);
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      button.green {
+        background: var(--green);
+      }
+      button.ghost {
+        background: transparent;
+        border: 1px solid var(--line);
+        color: var(--muted);
+      }
+      label {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .error {
+        color: var(--red);
+        font-size: 14px;
+        margin-top: 10px;
+        min-height: 1em;
+      }
+      .status {
+        display: none;
+        margin-top: 14px;
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+      .status.on {
+        display: block;
+      }
+      .dot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--green);
+        margin-right: 6px;
+        box-shadow: 0 0 8px var(--green);
+      }
+      .addr {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: #0a1222;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 9px 12px;
+        margin: 8px 0;
+        font-family: Consolas, monospace;
+        font-size: 15px;
+      }
+      .addr small {
+        font-family: "Segoe UI", sans-serif;
+        color: var(--muted);
+        font-size: 12px;
+        margin-left: 8px;
+      }
+      .addr button {
+        padding: 5px 10px;
+        font-size: 12px;
+      }
+      details {
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--text);
+        font-weight: 600;
+      }
+      details ol {
+        padding-left: 20px;
+      }
+      a {
+        color: var(--blue-hi);
+        cursor: pointer;
+      }
+      .foot {
+        text-align: center;
+        color: #5d6d8f;
+        font-size: 12px;
+        margin-top: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>OPEN<span>FRONT</span> FRIENDS</h1>
+      <p class="sub">
+        Your own Boten Front server, with stealth subs and cruise missiles. Host
+        on your PC or join a friend.
+      </p>
+
+      <section class="card">
+        <h2>Host a game</h2>
+        <p>
+          Runs the game server on this PC. Then press <b>Play</b>, choose
+          <b>Create Lobby</b>, and give your friends the address below. Solo
+          games work here too.
+        </p>
+        <div class="row">
+          <label for="port">Port</label>
+          <input id="port" class="port" type="number" min="1024" max="65535" />
+          <button id="hostBtn">Start hosting</button>
+          <button id="playBtn" class="green" style="display: none">Play</button>
+          <button id="stopBtn" class="ghost" style="display: none">Stop</button>
+        </div>
+        <div id="hostError" class="error"></div>
+        <div id="hostStatus" class="status">
+          <div>
+            <span class="dot"></span
+            ><b>Hosting on port <span id="hostPort"></span></b>
+          </div>
+          <p style="margin: 8px 0 0">
+            Friends type one of these into <b>Join a game</b>:
+          </p>
+          <div id="addrList"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Join a game</h2>
+        <p>
+          Type the address your friend sees under "Hosting", for example
+          <code>192.168.1.20</code>.
+        </p>
+        <div class="row">
+          <input
+            id="joinAddr"
+            placeholder="Friend's address"
+            spellcheck="false"
+          />
+          <button id="joinBtn">Join</button>
+        </div>
+        <div id="joinError" class="error"></div>
+      </section>
+
+      <section class="card">
+        <details>
+          <summary>Playing with friends over the internet</summary>
+          <p>
+            Same Wi-Fi works straight away. For friends at their own homes, the
+            host picks
+            <b>one</b> of these:
+          </p>
+          <ol>
+            <li>
+              <b>Tailscale (easiest, free).</b> Everyone installs
+              <a data-href="https://tailscale.com/download">Tailscale</a> and
+              signs in, and the host invites friends to their tailnet (or shares
+              the PC). The host's <i>Tailscale</i> address (starts with
+              <code>100.</code>) then shows up above. Friends join with it.
+            </li>
+            <li>
+              <b>Port forwarding.</b> In your router's settings, forward TCP
+              port <span class="portText">9000</span> to this PC's network
+              address. Friends join with your <i>internet</i> address shown
+              above. Some internet providers block this.
+            </li>
+          </ol>
+          <p>
+            The first time you host, Windows asks whether to allow the app on
+            networks: click <b>Allow</b>.
+          </p>
+        </details>
+      </section>
+
+      <div class="foot">
+        <span id="version"></span> ·
+        <a id="logLink">server log</a>
+      </div>
+    </main>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const api = window.friends;
+
+      function errText(e) {
+        const m = String((e && e.message) || e);
+        return m.replace(
+          /^Error invoking remote method '[^']+': (Error: )?/,
+          "",
+        );
+      }
+
+      function renderHost(info) {
+        const on = info.hosting;
+        $("hostBtn").style.display = on ? "none" : "";
+        $("playBtn").style.display = on ? "" : "none";
+        $("stopBtn").style.display = on ? "" : "none";
+        $("port").disabled = on;
+        $("hostStatus").classList.toggle("on", on);
+        if (!on) return;
+        $("hostPort").textContent = info.port;
+        document
+          .querySelectorAll(".portText")
+          .forEach((el) => (el.textContent = info.port));
+        const list = $("addrList");
+        list.innerHTML = "";
+        const suffix = info.port === 9000 ? "" : ":" + info.port;
+        const rows = info.addresses.map((a) => ({
+          address: a.address + suffix,
+          kind: a.kind,
+        }));
+        if (info.publicAddress) {
+          rows.push({
+            address: info.publicAddress + suffix,
+            kind: "Internet (needs port forwarding)",
+          });
+        }
+        if (rows.length === 0) {
+          list.textContent =
+            "No network found. Connect to Wi-Fi or a network to let friends join.";
+        }
+        for (const r of rows) {
+          const div = document.createElement("div");
+          div.className = "addr";
+          const left = document.createElement("span");
+          left.textContent = r.address;
+          const kind = document.createElement("small");
+          kind.textContent = r.kind;
+          left.appendChild(kind);
+          const copy = document.createElement("button");
+          copy.className = "ghost";
+          copy.textContent = "Copy";
+          copy.onclick = () => {
+            navigator.clipboard.writeText(r.address);
+            copy.textContent = "Copied";
+            setTimeout(() => (copy.textContent = "Copy"), 1200);
+          };
+          div.append(left, copy);
+          list.appendChild(div);
+        }
+      }
+
+      async function init() {
+        const s = await api.settings();
+        $("port").value = s.hostPort || s.defaultPort;
+        $("joinAddr").value = s.lastJoin || "";
+        $("version").textContent = "v" + s.version;
+        renderHost(await api.hostInfo());
+      }
+
+      $("hostBtn").onclick = async () => {
+        $("hostError").textContent = "";
+        $("hostBtn").disabled = true;
+        $("hostBtn").textContent = "Starting…";
+        try {
+          renderHost(await api.hostStart(Number($("port").value)));
+        } catch (e) {
+          $("hostError").textContent = errText(e);
+        } finally {
+          $("hostBtn").disabled = false;
+          $("hostBtn").textContent = "Start hosting";
+        }
+      };
+
+      $("playBtn").onclick = async () => {
+        try {
+          await api.hostPlay();
+        } catch (e) {
+          $("hostError").textContent = errText(e);
+        }
+      };
+
+      $("stopBtn").onclick = async () => renderHost(await api.hostStop());
+
+      $("joinBtn").onclick = async () => {
+        $("joinError").textContent = "";
+        $("joinBtn").disabled = true;
+        $("joinBtn").textContent = "Connecting…";
+        try {
+          await api.join($("joinAddr").value);
+        } catch (e) {
+          $("joinError").textContent = errText(e);
+        } finally {
+          $("joinBtn").disabled = false;
+          $("joinBtn").textContent = "Join";
+        }
+      };
+      $("joinAddr").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") $("joinBtn").click();
+      });
+
+      document.querySelectorAll("a[data-href]").forEach((a) => {
+        a.onclick = () => api.openExternal(a.dataset.href);
+      });
+      $("logLink").onclick = () => api.openLog();
+
+      api.onHostStopped(async () => {
+        $("hostError").textContent =
+          "The game server stopped. Check the server log, then start hosting again.";
+        renderHost(await api.hostInfo());
+      });
+
+      init();
+    </script>
+  </body>
+</html>

@@ -142,6 +142,14 @@ export function highlightTypesForUnit(
       return [UnitType.Port];
     case UnitType.MIRV:
       return [UnitType.MissileSilo];
+    case UnitType.Submarine:
+      return [UnitType.Port];
+    case UnitType.CruiseMissile:
+      return [UnitType.MissileSilo, UnitType.SAMLauncher];
+    case UnitType.SonarStation:
+    case UnitType.NavalMine:
+      // Where enemy ships and subs come from.
+      return [unitType, UnitType.Port];
     default:
       return [unitType];
   }
@@ -652,6 +660,11 @@ export class InputHandler {
       "buildHydrogenBomb",
       "buildWarship",
       "buildMIRV",
+      "buildSubmarine",
+      "buildCruiseMissile",
+      "buildSonarStation",
+      "buildOilRig",
+      "buildNavalMine",
     ];
     buildKeybinds = buildKeybinds.map((i: string): string => {
       return this.keybinds[i];
@@ -1908,6 +1921,11 @@ export class InputHandler {
       { key: "buildHydrogenBomb", type: UnitType.HydrogenBomb },
       { key: "buildWarship", type: UnitType.Warship },
       { key: "buildMIRV", type: UnitType.MIRV },
+      { key: "buildSubmarine", type: UnitType.Submarine },
+      { key: "buildCruiseMissile", type: UnitType.CruiseMissile },
+      { key: "buildSonarStation", type: UnitType.SonarStation },
+      { key: "buildOilRig", type: UnitType.OilRig },
+      { key: "buildNavalMine", type: UnitType.NavalMine },
     ];
     for (const { key, type } of buildKeybinds) {
       if (this.keybindMatchesEvent({ code, shiftKey }, this.keybinds[key]))

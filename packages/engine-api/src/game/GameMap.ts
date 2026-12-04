@@ -3,6 +3,17 @@ import { ReadonlyTileSet } from "./ReadViews";
 
 export type TileRef = number;
 
+/**
+ * A small island the game adds to open ocean when it loads a map (see
+ * engine-lib OilPockets). Players capture it like any island and build an
+ * oil rig on it. x, y and radius are in this map's tiles.
+ */
+export interface OilPocket {
+  x: number;
+  y: number;
+  radius: number;
+}
+
 export interface GameMap {
   ref(x: number, y: number): TileRef;
   isValidRef(ref: TileRef): boolean;
@@ -112,4 +123,9 @@ export interface GameMap {
   tileStateBuffer(): Uint16Array;
 
   numTilesWithFallout(): number;
+
+  /** The oil pockets added to this map, in placement order. */
+  oilPockets(): readonly OilPocket[];
+  /** Whether the tile is land of an oil pocket. */
+  isOilPocket(ref: TileRef): boolean;
 }

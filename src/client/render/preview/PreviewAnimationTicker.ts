@@ -820,5 +820,7 @@ function createBaseUnitState(
     samUpgradeStartRange: null,
     samUpgradeTargetLevel: null,
     samUpgradeDuration: null,
+    subRevealed: false,
+    subLaunching: false,
   };
 }

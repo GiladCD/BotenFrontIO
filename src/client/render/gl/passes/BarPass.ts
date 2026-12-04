@@ -16,7 +16,7 @@ import { UnitType } from "@openfront/engine-api/game/GameTypes";
 import type { Config } from "@openfront/engine-lib/configuration/Config";
 import { maxHealthWithVeterancy } from "@openfront/engine-lib/game/Veterancy";
 import type { RendererConfig, UnitState } from "../../types";
-import { UT_MISSILE_SILO, UT_SAM_LAUNCHER } from "../../types";
+import { UT_MISSILE_SILO, UT_SAM_LAUNCHER, UT_SUBMARINE } from "../../types";
 import type { RenderSettings } from "../RenderSettings";
 import { createProgram } from "../utils/GlUtils";
 
@@ -39,6 +39,9 @@ export class BarPass {
   private settings: RenderSettings;
   private program: WebGLProgram;
   private maxBars = 2048;
+  /** 0 = spectator: sees every submarine, so every reload bar too. */
+  private localPlayerID = 0;
+  private allies: ReadonlySet<number> = new Set();
 
   private uCamera: WebGLUniformLocation;
   private uBarSize: WebGLUniformLocation;
@@ -65,6 +68,7 @@ export class BarPass {
 
   private mapW: number;
   private warshipMaxHealth: number;
+  private submarineMaxHealth: number;
   private veterancyHealthBonus: number;
 
   constructor(
@@ -77,6 +81,8 @@ export class BarPass {
     this.settings = settings;
     this.mapW = header.mapWidth;
     this.warshipMaxHealth = config.unitInfo(UnitType.Warship).maxHealth ?? 0;
+    this.submarineMaxHealth =
+      config.unitInfo(UnitType.Submarine).maxHealth ?? 1;
     this.veterancyHealthBonus = config.warshipVeterancyHealthBonus();
 
     // --- Shader program ---
@@ -139,11 +145,17 @@ export class BarPass {
     this.progressCount = 0;
     this.veterancyCount = 0;
 
-    // --- Health bars + veterancy pips (warships) ---
-    // Only warships carry health among mobile units, so this loop is effectively
-    // warship-only.
+    // --- Health bars + veterancy pips (warships, submarines) ---
     for (const unit of mobileUnits.values()) {
       if (unit.health === null || unit.health <= 0) continue;
+      if (unit.unitType === UT_SUBMARINE) {
+        // A hidden enemy sub's bar would give it away.
+        if (!this.canSeeSubmarine(unit.ownerID) && !unit.subRevealed) continue;
+        if (unit.health < this.submarineMaxHealth) {
+          this.pushHealth(unit, unit.health / this.submarineMaxHealth);
+        }
+        continue;
+      }
       // Veteran warships have a higher effective max health, so a full veteran
       // ship reads as full. Shared with the engine's UnitImpl.maxHealth().
       const maxHealth = maxHealthWithVeterancy(
@@ -159,12 +171,37 @@ export class BarPass {
       }
     }
 
+    // --- Reload bars (submarines) ---
+    // Only for subs the local player can see: their own and their friends'.
+    for (const unit of mobileUnits.values()) {
+      if (!unit.isActive || unit.unitType !== UT_SUBMARINE) continue;
+      if (!this.canSeeSubmarine(unit.ownerID)) continue;
+      const readiness = this.missileReadiness(unit, gameTick);
+      if (readiness < 1) this.pushProgress(unit, readiness);
+    }
+
     // --- Progress bars (structures) ---
     for (const unit of structures.values()) {
       if (!unit.isActive) continue;
       const progress = this.computeStructureProgress(unit, gameTick);
       if (progress !== null) this.pushProgress(unit, progress);
     }
+  }
+
+  setLocalPlayer(id: number): void {
+    this.localPlayerID = id;
+  }
+
+  setAllies(allies: ReadonlySet<number>): void {
+    this.allies = allies;
+  }
+
+  private canSeeSubmarine(ownerID: number): boolean {
+    return (
+      this.localPlayerID === 0 ||
+      ownerID === this.localPlayerID ||
+      this.allies.has(ownerID)
+    );
   }
 
   /** Render bars. Call once per frame after FX, before names. */

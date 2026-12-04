@@ -20,6 +20,11 @@ import {
   listNukeBreakAlliance,
   wouldNukeBreakAlliance,
 } from "@openfront/engine-lib/execution/NukeAlliance";
+import {
+  planCruiseRoute,
+  RouteZone,
+  sampleRoute,
+} from "@openfront/engine-lib/game/CruiseRoute";
 import { EventBus } from "@openfront/shared/EventBus";
 import { Controller } from "../Controller";
 import {
@@ -37,7 +42,11 @@ import {
   buildNukeTrajectory,
   type SAMInfo,
 } from "../render/gl/utils/NukeTrajectory";
-import type { GhostPreviewData, RangeWarning } from "../render/types";
+import type {
+  AimOverlayData,
+  GhostPreviewData,
+  RangeWarning,
+} from "../render/types";
 import { TransformHandler } from "../TransformHandler";
 import {
   BuildUnitIntentEvent,
@@ -52,12 +61,25 @@ export function shouldPreserveGhostAfterBuild(unitType: UnitType): boolean {
   return unitType === UnitType.AtomBomb || unitType === UnitType.HydrogenBomb;
 }
 
-function requiresMissileSilo(unitType: UnitType | null | undefined): boolean {
-  return (
-    unitType === UnitType.AtomBomb ||
-    unitType === UnitType.HydrogenBomb ||
-    unitType === UnitType.MIRV
-  );
+/**
+ * The structures a unit can launch from, when it needs one: silos for nukes
+ * (submarines fire atom bombs too), a silo or a
+ * submarine for cruise missiles. A ghost for such a unit is
+ * dropped while the player has none of them.
+ */
+export function requiredLaunchers(
+  unitType: UnitType | null | undefined,
+): UnitType[] | null {
+  switch (unitType) {
+    case UnitType.HydrogenBomb:
+    case UnitType.MIRV:
+      return [UnitType.MissileSilo];
+    case UnitType.AtomBomb:
+    case UnitType.CruiseMissile:
+      return [UnitType.MissileSilo, UnitType.Submarine];
+    default:
+      return null;
+  }
 }
 
 // tSamIntercept value used to flag an untargetable (impassable) destination:
@@ -184,8 +206,13 @@ function findBestSilo(
   game: GameView,
   dstX: number,
   dstY: number,
+  nukeType: UnitType,
 ) {
-  const silos = myPlayer.units(UnitType.MissileSilo);
+  // Submarines launch atom bombs too.
+  const silos =
+    nukeType === UnitType.AtomBomb
+      ? myPlayer.units(UnitType.MissileSilo, UnitType.Submarine)
+      : myPlayer.units(UnitType.MissileSilo);
   let bestSilo: (typeof silos)[number] | null = null;
   let minDistance = Infinity;
   for (let i = 0; i < silos.length; i++) {
@@ -360,6 +387,8 @@ export class BuildPreviewController implements Controller {
     requestAnimationFrame(rafLoop);
   }
 
+  private aimOverlayShown = false;
+
   private resetCursorCaches(): void {
     this.lastWorldX = null;
     this.lastWorldY = null;
@@ -498,10 +527,11 @@ export class BuildPreviewController implements Controller {
     }
     const target = this.uiState.ghostStructure;
     const ghostType = target ?? this.ghostUnit?.buildableUnit.type;
+    const launchers = requiredLaunchers(ghostType);
     if (
       myPlayer &&
-      requiresMissileSilo(ghostType) &&
-      myPlayer.units(UnitType.MissileSilo).length === 0
+      launchers !== null &&
+      myPlayer.units(...launchers).length === 0
     ) {
       this.removeGhostStructure();
       return true;
@@ -767,6 +797,99 @@ export class BuildPreviewController implements Controller {
     // The trajectory target is tracked separately from the ghost tile:
     // impassable terrain voids the ghost but still gets a trajectory arc.
     this.updateNukeTrajectoryPreview(trajectoryTileRef);
+    this.updateAimOverlayPreview(tileRef);
+  }
+
+  /**
+   * For cruise missile ghosts: rings showing how far each of
+   * the player's launchers reaches, the enemy SAM guns a cruise missile
+   * steers around, and the route from the launcher that would fire (the
+   * nearest ready one in range, as PlayerImpl.strikeSpawn picks) to the
+   * target. The route comes from the same planner the engine flies.
+   */
+  private updateAimOverlayPreview(tileRef: TileRef | undefined): void {
+    const type = this.ghostUnit?.buildableUnit.type;
+    const me = this.game.myPlayer();
+    if (type !== UnitType.CruiseMissile || !me) {
+      this.clearAimOverlay();
+      return;
+    }
+    const config = this.game.config();
+    const range = config.strikeRange(type);
+    const launchers = me
+      .units(UnitType.MissileSilo, UnitType.Submarine)
+      .filter((l) => l.isActive() && !l.isUnderConstruction());
+
+    const zones: RouteZone[] = [];
+    const guns: RouteZone[] = [];
+    const clearance = config.cruiseRouteClearance();
+    for (const sam of this.game.units(UnitType.SAMLauncher)) {
+      const owner = sam.owner();
+      if (owner === me || owner.isFriendly(me) || sam.isUnderConstruction())
+        continue;
+      const x = this.game.x(sam.tile());
+      const y = this.game.y(sam.tile());
+      const r = config.samGatlingRange(sam.level());
+      guns.push({ x, y, r });
+      zones.push({ x, y, r: r + clearance, core: r });
+    }
+
+    let route: AimOverlayData["route"] = null;
+    let doomed = false;
+    if (tileRef !== undefined) {
+      const dst = { x: this.game.x(tileRef), y: this.game.y(tileRef) };
+      let best: (typeof launchers)[number] | null = null;
+      let bestD = Infinity;
+      for (const l of launchers) {
+        if (l.isInCooldown()) continue;
+        const d = this.game.euclideanDistSquared(l.tile(), tileRef);
+        if (d <= range * range && d < bestD) {
+          best = l;
+          bestD = d;
+        }
+      }
+      if (best !== null) {
+        const src = {
+          x: this.game.x(best.tile()),
+          y: this.game.y(best.tile()),
+        };
+        route = planCruiseRoute(
+          src,
+          dst,
+          zones,
+          this.game.width(),
+          this.game.height(),
+        );
+        // Doomed when any tile the missile flies through (as StrikeExecution
+        // steps it) is inside a gun: a gun over the target or the launcher,
+        // or SAMs walling the target off so that no way round exists.
+        const flown = sampleRoute(route, config.strikeSpeed(type)).slice(1);
+        flown[flown.length - 1] = dst;
+        doomed = flown.some((p) =>
+          guns.some((g) => (g.x - p.x) ** 2 + (g.y - p.y) ** 2 <= g.r * g.r),
+        );
+      }
+    }
+
+    this.view.updateAimOverlay({
+      kind: "cruise",
+      launchers: launchers.map((l) => ({
+        x: this.game.x(l.tile()),
+        y: this.game.y(l.tile()),
+        r: range,
+        ready: !l.isInCooldown(),
+      })),
+      zones: guns,
+      route,
+      doomed,
+    });
+    this.aimOverlayShown = true;
+  }
+
+  private clearAimOverlay(): void {
+    if (!this.aimOverlayShown) return;
+    this.aimOverlayShown = false;
+    this.view.updateAimOverlay(null);
   }
 
   /**
@@ -817,6 +940,7 @@ export class BuildPreviewController implements Controller {
       this.game,
       this.game.x(tileRef!),
       this.game.y(tileRef!),
+      this.ghostUnit!.buildableUnit.type,
     );
     if (!bestSilo) {
       this.clearNukeTrajectory();
@@ -856,6 +980,7 @@ export class BuildPreviewController implements Controller {
     this.nukeTrajectoryStatic = null;
     this.prevTrajRef = null;
     this.view.updateNukeTrajectory(null);
+    this.clearAimOverlay();
   }
 
   private resolveGhostRangeRadius(u: BuildableUnit): number {
@@ -871,6 +996,12 @@ export class BuildPreviewController implements Controller {
         return this.game.config().trainStationMaxRange();
       case UnitType.DefensePost:
         return this.game.config().defensePostRange();
+      case UnitType.CruiseMissile:
+        return this.game.config().cruiseMissileMagnitude().outer;
+      case UnitType.SonarStation:
+        return this.game.config().sonarRange();
+      case UnitType.NavalMine:
+        return this.game.config().navalMineTriggerRange();
       default:
         return 0;
     }
@@ -886,7 +1017,7 @@ export class BuildPreviewController implements Controller {
     const placementTile =
       this.userSettings?.snapBuildPreview?.() &&
       u.canUpgrade === false &&
-      Structures.has(u.type) &&
+      (Structures.has(u.type) || u.type === UnitType.NavalMine) &&
       u.canBuild !== false
         ? u.canBuild
         : tileRef;

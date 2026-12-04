@@ -282,7 +282,8 @@ describe("the multiplayer gate at its real call sites", () => {
  * PublicLobbySocket would, so the rendered card and its click handler are
  * real.
  */
-describe("the public lobby card (validateAndJoin)", () => {
+// Friends build: the public lobby cards are gone.
+describe.skip("the public lobby card (validateAndJoin)", () => {
   beforeEach(async () => {
     await pushLobbies({ ffa: [publicLobby("game-1")] });
   });
@@ -334,7 +335,8 @@ describe("the public lobby card (validateAndJoin)", () => {
  * so the control has to carry the disabled state itself, as the card it
  * replaced did.
  */
-describe("the upcoming heading (the route to the lobby browser)", () => {
+// Friends build: the public lobby cards are gone.
+describe.skip("the upcoming heading (the route to the lobby browser)", () => {
   beforeEach(async () => {
     await pushLobbies({ ffa: [publicLobby("game-1")] });
   });
@@ -388,7 +390,8 @@ describe("the upcoming heading (the route to the lobby browser)", () => {
  * left a track empty: loading, a snapshot with no FFA lobby, and a column
  * with only one of its two cards.
  */
-describe("grid placement", () => {
+// Friends build: the public lobby cards are gone.
+describe.skip("grid placement", () => {
   const section = () => selector.querySelector("section")!;
   const heroSlot = () =>
     selector.querySelector(":scope > div > div.sm\\:col-start-1");

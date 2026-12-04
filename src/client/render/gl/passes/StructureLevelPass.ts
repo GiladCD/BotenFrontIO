@@ -19,8 +19,11 @@ import {
   UT_DEFENSE_POST,
   UT_FACTORY,
   UT_MISSILE_SILO,
+  UT_NAVAL_MINE,
+  UT_OIL_RIG,
   UT_PORT,
   UT_SAM_LAUNCHER,
+  UT_SONAR_STATION,
 } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
 import type { RenderSettings } from "../RenderSettings";
@@ -51,6 +54,9 @@ const STRUCTURE_ORDER = [
   UT_DEFENSE_POST,
   UT_SAM_LAUNCHER,
   UT_MISSILE_SILO,
+  UT_SONAR_STATION,
+  UT_OIL_RIG,
+  UT_NAVAL_MINE,
 ] as const;
 
 /** Max characters per level label (handles up to "99"). */

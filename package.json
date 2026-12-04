@@ -46,7 +46,8 @@
     "gen-maps": "npm run gen-map-schema && tsx scripts/gen-maps/main.ts",
     "gen-map-schema": "tsx scripts/genMapInfoSchema.ts && npx --no-install oxfmt --write map-generator/info.schema.json",
     "inst": "npm ci --ignore-scripts",
-    "build:cosmetic-preview": "tsx scripts/buildCosmeticPreview.ts"
+    "build:cosmetic-preview": "tsx scripts/buildCosmeticPreview.ts",
+    "app:build": "cd desktop && npm install && npm run build"
   },
   "lint-staged": {
     "**/*.{js,mjs,cjs,ts,jsx,tsx}": [

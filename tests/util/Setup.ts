@@ -17,6 +17,7 @@ import { createGame } from "@openfront/engine/game/GameImpl";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { mapPreparers, PrepareMaps } from "./MapPrep";
 import { TestConfig } from "./TestConfig";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,6 +30,8 @@ export async function setup(
   ConfigClass: typeof EngineConfig = TestConfig,
   autoEndSpawnPhase: boolean = true,
   nations: Nation[] = [],
+  /** Changes the terrain before the game is built (e.g. oil pockets). */
+  prepareMaps?: PrepareMaps,
 ): Promise<Game> {
   // Suppress console.debug for tests.
   console.debug = () => {};
@@ -55,6 +58,7 @@ export async function setup(
 
   const gameMap = await genTerrainFromBin(manifest.map, mapBinBuffer);
   const miniGameMap = await genTerrainFromBin(manifest.map4x, miniMapBinBuffer);
+  prepareMaps?.(gameMap, miniGameMap);
 
   const gameConfig: GameConfig = {
     gameMap: GameMapType.Asia,
@@ -75,6 +79,7 @@ export async function setup(
   const config = new ConfigClass(gameConfig, false);
 
   const game = createGame(humans, nations, gameMap, miniGameMap, config);
+  if (prepareMaps !== undefined) mapPreparers.set(game, prepareMaps);
   if (autoEndSpawnPhase) game.endSpawnPhase();
   return game;
 }

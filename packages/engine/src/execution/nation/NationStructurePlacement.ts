@@ -27,6 +27,7 @@ interface ReachableStation {
 }
 
 /** Where a nation builds a structure: sampled tiles of its land, scored per structure type. */
+
 export class NationStructurePlacement {
   // Both are reset by startRound and only read until the next one
   private reachableStationsCache: ReachableStation[] | null = null;

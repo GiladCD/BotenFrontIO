@@ -26,7 +26,9 @@ export class MoveWarshipExecution implements Execution {
     const newPatrolTileWaterComponent = mg.getWaterComponent(this.position);
     // Cache warship list and build a lookup map — avoids repeated iteration
     const warshipMap = new Map(
-      this.owner.units(UnitType.Warship).map((u) => [u.id(), u]),
+      this.owner
+        .units(UnitType.Warship, UnitType.Submarine)
+        .map((u) => [u.id(), u]),
     );
     // Deduplicate ids so each warship is only moved once
     for (const unitId of new Set(this.unitIds)) {
@@ -41,6 +43,11 @@ export class MoveWarshipExecution implements Execution {
       }
       // Do not update the warship's patrolTile if it is in a different Water Component
       if (!mg.hasWaterComponent(warship.tile(), newPatrolTileWaterComponent!)) {
+        continue;
+      }
+      if (warship.type() === UnitType.Submarine) {
+        // A submarine just sails to the new tile and waits there.
+        warship.setTargetTile(this.position);
         continue;
       }
       warship.updateWarshipState({

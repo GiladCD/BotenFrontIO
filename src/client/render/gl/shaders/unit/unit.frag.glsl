@@ -42,6 +42,7 @@ const float FLAG_TRADE_FRIENDLY = 3.0;
 const float FLAG_RETREATING     = 4.0;
 const float FLAG_FLICKER_UNTARGETABLE = 5.0; // nuke out of SAM range — dimmed
 const float FLAG_TRADE_SELF     = 6.0;
+const float FLAG_SUB_LAUNCHING  = 7.0; // submarine about to fire — blinks red
 
 // Flicker hot colors: red → orange → yellow → white
 const vec3 FLICKER_COLORS[4] = vec3[4](
@@ -157,7 +158,7 @@ void main() {
   }
 
   // train cosmetic: the train sprites (engine, carriage, loaded carriage) are
-  // the last three atlas columns. The engine is drawn entirely in the border
+  // three adjacent atlas columns, TRAIN_FIRST_COL..TRAIN_LAST_COL. The engine is drawn entirely in the border
   // band and the carriages are a border-band frame around a territory-band
   // fill, so recolor both bands — the border band darkened — to keep that
   // engine/frame/fill structure while the whole train takes the effect.
@@ -165,7 +166,8 @@ void main() {
   // 5×5 train sprites fill only the middle of the 13-tile unit cell, so an
   // icon-space gradient would show a sliver of the palette per car, whereas a
   // world-space one runs along the whole train.
-  if (vAtlasCol > float(TRAIN_FIRST_COL) - 0.1) {
+  if (vAtlasCol > float(TRAIN_FIRST_COL) - 0.1 &&
+      vAtlasCol < float(TRAIN_LAST_COL) + 0.1) {
     vec3 effectRGB;
     float diag = vWorldPos.x + vWorldPos.y;
     if (spriteEffectColor(TRAIN_EFFECT_ROW_BASE, int(vOwnerID + 0.5), diag, false, effectRGB)) {
@@ -193,6 +195,11 @@ void main() {
     int idx = int(phase * 4.0) % 4;
     territoryColor = FLICKER_COLORS[idx];
     borderColor = FLICKER_COLORS[(idx + 2) % 4];
+  } else if (abs(vFlags - FLAG_SUB_LAUNCHING) < 0.1) {
+    // A submarine about to fire: the whole hull blinks red, ~3 times a second
+    float on = step(0.5, fract(uTime * 3.0));
+    territoryColor = mix(territoryColor, vec3(1.0, 0.12, 0.08), on);
+    borderColor = mix(borderColor, vec3(0.55, 0.0, 0.0), on);
   }
 
   // Four-band gray replacement:

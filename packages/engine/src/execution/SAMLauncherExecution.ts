@@ -17,7 +17,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
-import { SAMMissileExecution } from "./SAMMissileExecution";
+import { SAM_TARGET_TYPES, SAMMissileExecution } from "./SAMMissileExecution";
 
 type Target = {
   unit: Unit;
@@ -268,7 +268,7 @@ class SAMTargetingSystem {
     const nukes = this.mg.nearbyUnits(
       samTile,
       detectionRange,
-      [UnitType.AtomBomb, UnitType.HydrogenBomb, UnitType.MIRVWarhead],
+      SAM_TARGET_TYPES,
       this.isTargetableNearbyUnit,
     );
 

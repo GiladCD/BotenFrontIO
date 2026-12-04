@@ -15,6 +15,7 @@ import type { MapLayer } from "@openfront/engine-api/game/MapFiles";
 import type { Config } from "@openfront/engine-lib/configuration/Config";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type {
+  AimOverlayData,
   AttackRingInput,
   BonusEvent,
   ConquestFx,
@@ -305,6 +306,11 @@ export class MapRenderer {
   /** Update nuke trajectory preview arc. null = hide. */
   updateNukeTrajectory(data: NukeTrajectoryData | null): void {
     this.renderer?.updateNukeTrajectory(data);
+  }
+
+  /** Update the cruise missile aiming overlay. null = hide. */
+  updateAimOverlay(data: AimOverlayData | null): void {
+    this.renderer?.updateAimOverlay(data);
   }
 
   /** Update in-flight nuke target telegraph circles. */

@@ -11,6 +11,7 @@ import {
   Nation,
 } from "@openfront/engine-api/game/MapFiles";
 import { GameMapImpl } from "./GameMapImpl";
+import { addOilPockets } from "./OilPockets";
 
 export type TerrainMapData = {
   nations: Nation[];
@@ -27,7 +28,16 @@ export type TerrainMapData = {
  * the bins as their terrain and compact maps scale the manifest in place.
  * Pass files nothing else reads.
  */
-export async function loadTerrainMap(files: MapFiles): Promise<TerrainMapData> {
+export async function loadTerrainMap(
+  files: MapFiles,
+  options: {
+    /**
+     * Raise the oil pockets (OilPockets). Every game does; the scenario
+     * editor does not, since it saves the terrain it shows.
+     */
+    oilPockets?: boolean;
+  } = {},
+): Promise<TerrainMapData> {
   const { map, mapSize, manifest } = files;
   const bin = (data: Uint8Array | undefined, name: string) => {
     if (data === undefined) throw new Error(`${name} of ${map} was not passed`);
@@ -52,6 +62,10 @@ export async function loadTerrainMap(files: MapFiles): Promise<TerrainMapData> {
           manifest.map16x,
           bin(files.map16xBin, "map16x.bin"),
         );
+
+  if (options.oilPockets ?? true) {
+    addOilPockets(gameMap, miniMap);
+  }
 
   if (mapSize === GameMapSize.Compact) {
     manifest.nations.forEach((nation) => {
@@ -121,7 +135,7 @@ export async function loadTerrainMap(files: MapFiles): Promise<TerrainMapData> {
 export async function genTerrainFromBin(
   mapData: MapMetadata,
   data: Uint8Array,
-): Promise<GameMap> {
+): Promise<GameMapImpl> {
   if (data.length !== mapData.width * mapData.height) {
     throw new Error(
       `Invalid data: buffer size ${data.length} incorrect for ${mapData.width}x${mapData.height} terrain plus 4 bytes for dimensions.`,

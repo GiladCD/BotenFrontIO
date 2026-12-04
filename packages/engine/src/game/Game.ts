@@ -115,6 +115,21 @@ export interface UnitParamsMap {
   [UnitType.SAMLauncher]: Record<string, never>;
 
   [UnitType.City]: Record<string, never>;
+
+  [UnitType.Submarine]: {
+    targetTile?: TileRef;
+  };
+
+  [UnitType.CruiseMissile]: {
+    targetTile?: number;
+    trajectory: TileRef[];
+  };
+
+  [UnitType.SonarStation]: Record<string, never>;
+
+  [UnitType.OilRig]: Record<string, never>;
+
+  [UnitType.NavalMine]: Record<string, never>;
 }
 
 // Type helper to get params type for a specific unit type
@@ -248,6 +263,15 @@ export interface Unit extends UnitLike {
   reachedTarget(): boolean;
   isTargetable(): boolean;
   setTargetable(targetable: boolean): void;
+
+  // Submarines
+  /** Shows the submarine to everyone until `revealUntil`, flashing until `launchAt`. */
+  revealSubmarine(launchAt: number, revealUntil: number): void;
+  /** Whether enemies can see (and shoot) this submarine right now. */
+  isRevealed(): boolean;
+  setSubmarineSpotted(spotted: boolean): void;
+  /** Sends an update when the submarine shows itself or hides again. */
+  refreshSubmarineState(): void;
 
   // Health
   hasHealth(): boolean;

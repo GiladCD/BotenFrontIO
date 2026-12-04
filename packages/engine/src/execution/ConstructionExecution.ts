@@ -23,9 +23,14 @@ import { DefensePostExecution } from "./DefensePostExecution";
 import { FactoryExecution } from "./FactoryExecution";
 import { MirvExecution } from "./MIRVExecution";
 import { MissileSiloExecution } from "./MissileSiloExecution";
+import { NavalMineExecution } from "./NavalMineExecution";
 import { NukeExecution } from "./NukeExecution";
+import { OilRigExecution } from "./OilRigExecution";
 import { PortExecution } from "./PortExecution";
 import { SAMLauncherExecution } from "./SAMLauncherExecution";
+import { SonarStationExecution } from "./SonarStationExecution";
+import { StrikeExecution } from "./StrikeExecution";
+import { SubmarineExecution } from "./SubmarineExecution";
 import { WarshipExecution } from "./WarshipExecution";
 
 /**
@@ -47,6 +52,12 @@ export function structureExecution(structure: Unit): Execution {
       return new CityExecution(structure);
     case UnitType.Factory:
       return new FactoryExecution(structure);
+    case UnitType.SonarStation:
+      return new SonarStationExecution(structure);
+    case UnitType.OilRig:
+      return new OilRigExecution(structure);
+    case UnitType.NavalMine:
+      return new NavalMineExecution(structure);
     default:
       throw new Error(`${structure.type()} is not a structure`);
   }
@@ -172,12 +183,23 @@ export class ConstructionExecution implements Execution {
           new WarshipExecution({ owner: player, patrolTile: this.tile }),
         );
         break;
+      case UnitType.CruiseMissile:
+        this.mg.addExecution(
+          new StrikeExecution(this.constructionType, player, this.tile),
+        );
+        break;
+      case UnitType.Submarine:
+        this.mg.addExecution(new SubmarineExecution(player, this.tile));
+        break;
       case UnitType.Port:
       case UnitType.MissileSilo:
       case UnitType.DefensePost:
       case UnitType.SAMLauncher:
       case UnitType.City:
       case UnitType.Factory:
+      case UnitType.SonarStation:
+      case UnitType.OilRig:
+      case UnitType.NavalMine:
         this.mg.addExecution(structureExecution(this.structure!));
         break;
       default:
@@ -196,6 +218,9 @@ export class ConstructionExecution implements Execution {
       case UnitType.SAMLauncher:
       case UnitType.City:
       case UnitType.Factory:
+      case UnitType.SonarStation:
+      case UnitType.OilRig:
+      case UnitType.NavalMine:
         return true;
       default:
         return false;

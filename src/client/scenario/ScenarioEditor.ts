@@ -134,6 +134,8 @@ const UNIT_NAMES: Record<UnitPick, string> = {
   [UnitType.MissileSilo]: "unit_type.missile_silo",
   [UnitType.Port]: "unit_type.port",
   [UnitType.Factory]: "unit_type.factory",
+  [UnitType.SonarStation]: "unit_type.sonar_station",
+  [UnitType.OilRig]: "unit_type.oil_rig",
   [UnitType.Warship]: "unit_type.warship",
 };
 
@@ -866,7 +868,9 @@ export class ScenarioEditor extends LitElement {
     const send = await startEditorEngine(
       doc,
       async (files) => {
-        const terrain = await loadTerrainMap(copyMapFiles(files));
+        const terrain = await loadTerrainMap(copyMapFiles(files), {
+          oilPockets: false,
+        });
         if (signal.aborted) throw new DOMException("closed", "AbortError");
         const worker = new WorkerClient(start, undefined, undefined, files);
         session.worker = worker;
@@ -2015,7 +2019,11 @@ export class ScenarioEditor extends LitElement {
   /** The unit types the document's settings allow. */
   private unitTypes(doc: ScenarioDocument): UnitPick[] {
     const disabled = doc.config.disabledUnits ?? [];
-    const types: UnitPick[] = [...Structures.types, UnitType.Warship];
+    // No oil rigs: the editor shows the map without its oil pockets.
+    const types: UnitPick[] = [
+      ...Structures.types.filter((t) => t !== UnitType.OilRig),
+      UnitType.Warship,
+    ];
     return types.filter((t) => !disabled.includes(t));
   }
 

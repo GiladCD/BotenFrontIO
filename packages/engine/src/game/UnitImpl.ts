@@ -12,6 +12,7 @@ import {
 } from "@openfront/engine-api/game/GameTypes";
 import {
   GameUpdateType,
+  SubmarineState,
   UnitUpdate,
 } from "@openfront/engine-api/game/GameUpdates";
 import { maxHealthWithVeterancy } from "@openfront/engine-lib/game/Veterancy";
@@ -58,6 +59,12 @@ export class UnitImpl implements Unit {
   private _hasTrainStation: boolean = false;
   private _level: number = 1;
   private _targetable: boolean = true;
+  /** Submarines: tick until which it is visible, and until which it is
+   * getting ready to fire (both -1 when hidden). */
+  private _subRevealUntil = -1;
+  private _subLaunchAt = -1;
+  private _subShown: SubmarineState | undefined = undefined;
+  private _subSpotted = false;
   private _loaded: boolean | undefined;
   private _trainType: TrainType | undefined;
   // Nuke only
@@ -139,6 +146,50 @@ export class UnitImpl implements Unit {
     return this._targetable;
   }
 
+  /**
+   * Submarines: show it to everyone until `revealUntil`, flashing (about to
+   * fire) until `launchAt`.
+   */
+  revealSubmarine(launchAt: number, revealUntil: number): void {
+    this._subLaunchAt = launchAt;
+    this._subRevealUntil = revealUntil;
+    this.refreshSubmarineState();
+  }
+
+  submarineState(): SubmarineState | undefined {
+    if (this._type !== UnitType.Submarine) return undefined;
+    const now = this.mg.ticks();
+    return {
+      revealed: now < this._subRevealUntil || this._subSpotted,
+      launching: now < this._subLaunchAt,
+    };
+  }
+
+  /** Whether an enemy sonar station has this submarine in range. */
+  setSubmarineSpotted(spotted: boolean): void {
+    this._subSpotted = spotted;
+  }
+
+  /** Whether enemies can see (and shoot) this submarine right now. */
+  isRevealed(): boolean {
+    return this.submarineState()?.revealed ?? false;
+  }
+
+  /** Sends an update when the submarine shows itself or hides again. */
+  refreshSubmarineState(): void {
+    const s = this.submarineState();
+    if (s === undefined) return;
+    const shown = this._subShown;
+    if (
+      shown === undefined ||
+      shown.revealed !== s.revealed ||
+      shown.launching !== s.launching
+    ) {
+      this._subShown = s;
+      this.mg.addUpdate(this.toUpdate());
+    }
+  }
+
   isUnit(): this is Unit {
     return true;
   }
@@ -186,6 +237,7 @@ export class UnitImpl implements Unit {
         this._samLauncherState?.upgradeStartTick !== undefined
           ? { ...this._samLauncherState }
           : undefined,
+      submarineState: this.submarineState(),
       pos: this._tile,
       markedForDeletion: this._deletionAt ?? false,
       targetable: this._targetable,
@@ -399,11 +451,12 @@ export class UnitImpl implements Unit {
   }
 
   private displayMessageOnDeleted(): void {
-    // Only warships and transport ships are worth notifying about; everything
-    // else is either visible on the map or too low-stakes to surface.
+    // Only warships, transport ships and submarines are worth notifying about;
+    // everything else is either visible on the map or too low-stakes to surface.
     if (
       this._type !== UnitType.Warship &&
-      this._type !== UnitType.TransportShip
+      this._type !== UnitType.TransportShip &&
+      this._type !== UnitType.Submarine
     ) {
       return;
     }
@@ -417,7 +470,9 @@ export class UnitImpl implements Unit {
         unit:
           this._type === UnitType.TransportShip
             ? "unit_type.boat"
-            : "unit_type.warship",
+            : this._type === UnitType.Submarine
+              ? "unit_type.submarine"
+              : "unit_type.warship",
       },
       this.id(),
     );
@@ -862,6 +917,10 @@ export class UnitImpl implements Unit {
       hasTrainStation: this._hasTrainStation,
       level: this._level,
       targetable: this._targetable,
+      subRevealUntil: this._subRevealUntil,
+      subLaunchAt: this._subLaunchAt,
+      subShown: this._subShown ? { ...this._subShown } : null,
+      subSpotted: this._subSpotted,
       loaded: this._loaded ?? null,
       trainType: this._trainType ?? null,
       deletionAt: this._deletionAt,
@@ -914,6 +973,10 @@ export class UnitImpl implements Unit {
     this._hasTrainStation = s.hasTrainStation;
     this._level = s.level;
     this._targetable = s.targetable;
+    this._subRevealUntil = s.subRevealUntil;
+    this._subLaunchAt = s.subLaunchAt;
+    this._subShown = s.subShown ? { ...s.subShown } : undefined;
+    this._subSpotted = s.subSpotted;
     this._loaded = s.loaded ?? undefined;
     this._trainType = s.trainType ?? undefined;
     this._deletionAt = s.deletionAt;
@@ -970,6 +1033,14 @@ export const UnitSnapshot = snapshotType({
     hasTrainStation: z.boolean(),
     level: zInt(),
     targetable: z.boolean(),
+    // Defaults: saves from before submarines could show themselves.
+    subRevealUntil: zInt().default(-1),
+    subLaunchAt: zInt().default(-1),
+    subShown: z
+      .object({ revealed: z.boolean(), launching: z.boolean() })
+      .nullable()
+      .default(null),
+    subSpotted: z.boolean().default(false),
     loaded: z.boolean().nullable(),
     trainType: z.enum(TrainType).nullable(),
     deletionAt: zInt().nullable(),

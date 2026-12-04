@@ -5,7 +5,7 @@ layout(location = 0) in vec2 aPos;
 
 // Per-instance attributes
 layout(location = 1) in vec3 aInstPos;   // x, y, ownerID
-layout(location = 2) in vec3 aInstFlags; // atlasIdx, flags, flickerHash (uint8→float)
+layout(location = 2) in vec4 aInstFlags; // atlasIdx, flags, flickerHash, heading (uint8→float)
 
 uniform mat3  uCamera;
 
@@ -41,6 +41,13 @@ void main() {
   vGlow = isHBomb;
   float scale = mix(1.0, uHBombGlowScale, isHBomb);
 
+  // Turning units (jets, submarines, cruise missiles): heading 1–255 is a
+  // clockwise turn of (heading - 1) / 254. The quad grows by sqrt(2) so the
+  // corners of a turned sprite are not clipped.
+  float heading = aInstFlags.w;
+  bool turns = heading > 0.5;
+  if (turns) scale = 1.41421356;
+
   // UNIT_SIZE is in world-space tiles — no zoom division needed.
   // Units scale with the map like territory tiles do.
   float halfSize = uUnitSize * 0.5 * scale;
@@ -57,4 +64,13 @@ void main() {
   // Map the enlarged quad back to sprite cell space: the central 1/scale
   // portion is the sprite, anything outside [0,1] is glow-only margin.
   vCellUV = (aPos - 0.5) * scale + 0.5;
+  if (turns) {
+    // Sample the upright sprite at the quad position turned back by the
+    // heading, which draws the sprite turned forward by it.
+    float a = (heading - 1.0) / 254.0 * 6.28318531;
+    float c = cos(a);
+    float s = sin(a);
+    vec2 p = (aPos - 0.5) * scale;
+    vCellUV = vec2(c * p.x + s * p.y, -s * p.x + c * p.y) + 0.5;
+  }
 }

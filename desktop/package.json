@@ -1,0 +1,17 @@
+{
+  "name": "boten-front",
+  "productName": "Boten Front",
+  "version": "1.0.0",
+  "description": "Host and join private Boten Front games with friends",
+  "private": true,
+  "main": "src/main.cjs",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "start": "node scripts/build.mjs --server-only && electron .",
+    "build": "node scripts/build.mjs",
+    "build:skip-client": "node scripts/build.mjs --skip-client"
+  },
+  "devDependencies": {
+    "electron": "45.5.0"
+  }
+}

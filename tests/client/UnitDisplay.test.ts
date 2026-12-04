@@ -126,7 +126,7 @@ describe("mobile UnitDisplay layout", () => {
       expect(grid?.classList.contains("lg:auto-cols-max")).toBe(true);
       expect(grid?.classList.contains("side-bar:grid-flow-row")).toBe(true);
       expect(grid?.classList.contains("side-bar:grid-cols-1")).toBe(true);
-      expect(grid?.children).toHaveLength(10);
+      expect(grid?.children).toHaveLength(15);
     } finally {
       display.remove();
     }
@@ -1699,7 +1699,8 @@ describe("why a unit cannot be built", () => {
       display.requestUpdate();
       await display.updateComplete;
       expect(player.gold).toHaveBeenCalledTimes(1);
-      expect(player.units).toHaveBeenCalledTimes(2);
+      // Once per launcher a locked unit can wait for: silo, port, submarine.
+      expect(player.units).toHaveBeenCalledTimes(3);
     } finally {
       display.remove();
     }

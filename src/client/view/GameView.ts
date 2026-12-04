@@ -1,4 +1,8 @@
-import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
+import {
+  GameMap,
+  OilPocket,
+  TileRef,
+} from "@openfront/engine-api/game/GameMap";
 import {
   Cell,
   formatPlayerDisplayName,
@@ -1035,6 +1039,12 @@ export class GameView implements GameLike {
   }
   isImpassable(ref: TileRef): boolean {
     return this._map.isImpassable(ref);
+  }
+  oilPockets(): readonly OilPocket[] {
+    return this._map.oilPockets();
+  }
+  isOilPocket(ref: TileRef): boolean {
+    return this._map.isOilPocket(ref);
   }
   isOceanShore(ref: TileRef): boolean {
     return this._map.isOceanShore(ref);

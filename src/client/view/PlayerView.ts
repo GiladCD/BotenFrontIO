@@ -369,9 +369,10 @@ export class PlayerView implements PlayerLike {
   }
 
   /** Missiles launchable right now: each silo holds `level` tubes, minus
-   *  those still reloading. Caps how many nukes a bulk purchase can fire. */
+   *  those still reloading, and each submarine one. Caps how many atom bombs
+   *  a bulk purchase can fire. */
   readyMissileCount(): number {
-    return this.units(UnitType.MissileSilo).reduce(
+    return this.units(UnitType.MissileSilo, UnitType.Submarine).reduce(
       (acc, silo) =>
         silo.isUnderConstruction()
           ? acc

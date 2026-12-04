@@ -107,6 +107,7 @@ const TIER_1_TYPES: ReadonlySet<MessageType> = new Set([
   MessageType.MIRV_INBOUND,
   MessageType.NUKE_DETONATED,
   MessageType.NAVAL_INVASION_INBOUND,
+  MessageType.CRUISE_MISSILE_INBOUND,
   MessageType.ATTACK_REQUEST,
   MessageType.ALLIANCE_ACCEPTED,
   MessageType.ALLIANCE_REJECTED,
@@ -167,6 +168,7 @@ const EVENT_ICONS: Record<MessageType, OfIconName> = {
   [MessageType.DONATION_RECEIVED]: "donate-gold",
   [MessageType.CHAT]: "chat",
   [MessageType.RENEW_ALLIANCE]: "alliance",
+  [MessageType.CRUISE_MISSILE_INBOUND]: "cruise-missile",
 };
 
 // Good news about gold or troops: important, but not a warning, so it reads

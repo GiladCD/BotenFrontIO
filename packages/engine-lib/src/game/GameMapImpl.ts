@@ -1,4 +1,8 @@
-import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
+import {
+  GameMap,
+  OilPocket,
+  TileRef,
+} from "@openfront/engine-api/game/GameMap";
 import { Cell, TerrainType } from "@openfront/engine-api/game/GameTypes";
 import { z } from "zod";
 import {
@@ -9,6 +13,23 @@ import {
   zTiles,
 } from "../snapshot/SnapshotType";
 import { TileSet } from "./TileSet";
+
+/** The offsets of a disc of the given radius (a little rounder than r*r). */
+export function discShape(radius: number): [number, number][] {
+  const out: [number, number][] = [];
+  const r2 = radius * radius + radius;
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (dx * dx + dy * dy <= r2) out.push([dx, dy]);
+    }
+  }
+  return out;
+}
+
+/** Elevation of an oil pocket's land: low plains. */
+const OIL_POCKET_ELEVATION = 2;
+/** Depths below this round a pocket are recomputed: the deepest the water colour shows. */
+const MAX_DEPTH_FIXUP = 10;
 
 export class GameMapImpl implements GameMap {
   private _numTilesWithFallout = 0;
@@ -68,6 +89,102 @@ export class GameMapImpl implements GameMap {
   }
   numTilesWithFallout(): number {
     return this._numTilesWithFallout;
+  }
+
+  private readonly oilPocketList: OilPocket[] = [];
+  private oilPocketMask: Uint8Array | null = null; // one bit per tile
+
+  oilPockets(): readonly OilPocket[] {
+    return this.oilPocketList;
+  }
+
+  isOilPocket(ref: TileRef): boolean {
+    const mask = this.oilPocketMask;
+    return (
+      mask !== null &&
+      (mask[ref >>> 3] & (1 << (ref & 7))) !== 0 &&
+      this.isLand(ref)
+    );
+  }
+
+  /**
+   * Raises an oil pocket at (cx, cy): turns the water at the `shape` offsets
+   * (or, given a number, a disc of that radius) into low land and fixes up
+   * the shoreline bits and water depths around it. Map loading only
+   * (OilPockets), before anything reads the terrain: it is not a terrain edit
+   * a snapshot records, since every load redoes it.
+   */
+  addOilPocket(
+    cx: number,
+    cy: number,
+    shape: number | readonly (readonly [number, number])[],
+  ): void {
+    const w = this.width_;
+    const h = this.height_;
+    const mask = (this.oilPocketMask ??= new Uint8Array(
+      (this.terrain.length + 7) >>> 3,
+    ));
+    const offsets = typeof shape === "number" ? discShape(shape) : shape;
+    let radius = 0;
+    for (const [dx, dy] of offsets) {
+      radius = Math.max(radius, Math.abs(dx), Math.abs(dy));
+      const x = cx + dx;
+      const y = cy + dy;
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      const t = y * w + x;
+      if (!this.isLand(t)) {
+        this.terrain[t] = (1 << GameMapImpl.IS_LAND_BIT) | OIL_POCKET_ELEVATION;
+        this.numLandTiles_++;
+      }
+      mask[t >>> 3] |= 1 << (t & 7);
+    }
+    // Shoreline bits and water depth in a margin round the pocket.
+    const margin = radius + 2 * MAX_DEPTH_FIXUP;
+    for (
+      let y = Math.max(0, cy - margin);
+      y <= Math.min(h - 1, cy + margin);
+      y++
+    ) {
+      for (
+        let x = Math.max(0, cx - margin);
+        x <= Math.min(w - 1, cx + margin);
+        x++
+      ) {
+        const t = y * w + x;
+        const land = this.isLand(t);
+        let shore = false;
+        if (x > 0 && this.isLand(t - 1) !== land) shore = true;
+        if (x < w - 1 && this.isLand(t + 1) !== land) shore = true;
+        if (y > 0 && this.isLand(t - w) !== land) shore = true;
+        if (y < h - 1 && this.isLand(t + w) !== land) shore = true;
+        let b = this.terrain[t];
+        if (land) {
+          // A pocket's own tiles: only the shoreline bit changes.
+          if ((mask[t >>> 3] & (1 << (t & 7))) === 0) continue;
+          b = shore
+            ? b | (1 << GameMapImpl.SHORELINE_BIT)
+            : b & ~(1 << GameMapImpl.SHORELINE_BIT);
+        } else {
+          if (shore) b |= 1 << GameMapImpl.SHORELINE_BIT;
+          // Depth is floor(distance to land / 2): shallow water round it.
+          const dx = x - cx;
+          const dy = y - cy;
+          const d2 = dx * dx + dy * dy;
+          let dist = 0;
+          while ((dist + radius + 1) * (dist + radius + 1) <= d2) dist++;
+          // Only the near ring, so the change fades out in a circle.
+          const depth = dist >> 1;
+          if (
+            depth < MAX_DEPTH_FIXUP &&
+            depth < (b & GameMapImpl.MAGNITUDE_MASK)
+          ) {
+            b = (b & ~GameMapImpl.MAGNITUDE_MASK) | depth;
+          }
+        }
+        this.terrain[t] = b;
+      }
+    }
+    this.oilPocketList.push({ x: cx, y: cy, radius });
   }
 
   ref(x: number, y: number): TileRef {

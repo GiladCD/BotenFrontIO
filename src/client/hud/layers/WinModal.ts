@@ -206,6 +206,9 @@ function offerKey(resolved: ResolvedCosmetic): string {
   return `${resolved.cosmetic?.name ?? ""}:${resolved.colorPalette?.name ?? ""}`;
 }
 
+/** This fork is played between friends: no promotions anywhere. */
+const FRIENDS_BUILD = true;
+
 @customElement("win-modal")
 export class WinModal extends LitElement implements Controller {
   public game: GameView;
@@ -756,6 +759,8 @@ export class WinModal extends LitElement implements Controller {
   }
 
   innerHtml() {
+    // Friends build: no promos (store, Steam, Discord, YouTube) after a game.
+    if (FRIENDS_BUILD) return nothing;
     // Poki doesn't allow promoting other platforms (see SteamWishlist), and
     // an outbound Discord link is the same kind of thing.
     if (gamePortal.name() === "poki") return nothing;

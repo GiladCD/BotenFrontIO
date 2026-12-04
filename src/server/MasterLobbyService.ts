@@ -430,6 +430,10 @@ export class MasterLobbyService {
   }
 
   private async maybeScheduleLobby() {
+    // Friends desktop app: private lobbies and single player only, so no
+    // public matchmaking games are created on the host's PC.
+    if (process.env.NO_PUBLIC_LOBBIES === "1") return;
+
     // Coordinated: the site's queue depth and countdowns are the
     // coordinator's; adding our own here would double-schedule.
     if (this.isCoordinated()) return;

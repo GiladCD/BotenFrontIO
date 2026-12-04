@@ -8,7 +8,9 @@
 import type { Config } from "@openfront/engine-lib/configuration/Config";
 import type { RendererConfig, UnitState } from "../../types";
 import {
+  UT_SUBMARINE,
   SMOOTHED_NUKE_TYPES,
+  UT_CRUISE_MISSILE,
   UT_ATOM_BOMB,
   UT_CITY,
   UT_DEFENSE_POST,
@@ -60,7 +62,21 @@ const LIGHT_CONFIGS: Record<string, LightConfig> = {
   // lights blend additively — keep per-unit intensity low (~a trade ship's
   // brightness ÷ car count) so the train corridor doesn't blow out.
   [UT_TRAIN]: { r: 1.0, g: 0.85, b: 0.5, radius: 6, intensity: 0.5 },
+  [UT_CRUISE_MISSILE]: { r: 1.0, g: 0.7, b: 0.4, radius: 8, intensity: 1.5 },
 };
+
+/**
+ * A submarine about to fire glows red, blinking, so enemies notice it: an
+ * extra light type after the unit types, coloured red rather than by owner.
+ */
+const SUB_ALERT_LIGHT: LightConfig = {
+  r: 1.0,
+  g: 0.12,
+  b: 0.08,
+  radius: 34,
+  intensity: 2.6,
+};
+const SUB_ALERT_NAME = "SubmarineAlert";
 
 const FLOATS_PER_LIGHT = 6;
 const BYTES_PER_LIGHT = FLOATS_PER_LIGHT * 4;
@@ -95,6 +111,7 @@ export class PointLightPass {
   private typeToIdx = new Map<string, number>();
   private typeConfigs: (LightConfig | undefined)[];
   private typeNames: string[];
+  private subAlertIdx = -1;
   private radiusArr = new Float32Array(MAX_LIGHT_TYPES);
   private intensityArr = new Float32Array(MAX_LIGHT_TYPES);
   private paletteData: Float32Array;
@@ -121,12 +138,14 @@ export class PointLightPass {
     this.tickIntervalMs = config.msPerTick();
 
     // Build type → light config mapping
-    this.typeNames = header.unitTypes;
-    this.typeConfigs = new Array(header.unitTypes.length);
+    this.typeNames = [...header.unitTypes, SUB_ALERT_NAME];
+    this.typeConfigs = new Array(this.typeNames.length);
     for (let i = 0; i < header.unitTypes.length; i++) {
       this.typeConfigs[i] = LIGHT_CONFIGS[header.unitTypes[i]];
       this.typeToIdx.set(header.unitTypes[i], i);
     }
+    this.subAlertIdx = header.unitTypes.length;
+    this.typeConfigs[this.subAlertIdx] = SUB_ALERT_LIGHT;
 
     // Light program
     this.lightProg = createProgram(
@@ -187,8 +206,27 @@ export class PointLightPass {
     this.smoothSegs.length = 0;
     this.lastUnitsUpdateMs = performance.now();
 
+    // Blinks about 1.5 times a second, like the hull.
+    const alertOn = Math.floor(performance.now() / 333) % 2 === 0;
     for (const unit of units.values()) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
+      if (
+        alertOn &&
+        unit.subLaunching &&
+        unit.unitType === UT_SUBMARINE &&
+        count < MAX_LIGHTS &&
+        this.subAlertIdx < MAX_LIGHT_TYPES
+      ) {
+        const ax = unit.pos % this.mapW;
+        const off = count * FLOATS_PER_LIGHT;
+        this.lightData[off + 0] = ax;
+        this.lightData[off + 1] = (unit.pos - ax) / this.mapW;
+        this.lightData[off + 2] = this.subAlertIdx;
+        this.lightData[off + 3] = SUB_ALERT_LIGHT.r;
+        this.lightData[off + 4] = SUB_ALERT_LIGHT.g;
+        this.lightData[off + 5] = SUB_ALERT_LIGHT.b;
+        count++;
+      }
       const typeIdx = this.typeToIdx.get(unit.unitType);
       if (typeIdx === undefined) continue;
       const cfg = this.typeConfigs[typeIdx];

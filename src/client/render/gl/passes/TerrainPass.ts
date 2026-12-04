@@ -8,6 +8,7 @@
  * so each terrain cell stays pixel-crisp at every zoom level.
  */
 
+import type { OilPocket } from "@openfront/engine-api/game/GameMap";
 import type { TerrainRect } from "../../types";
 import terrainFragSrc from "../shaders/terrain/terrain.frag.glsl?raw";
 import terrainVertSrc from "../shaders/terrain/terrain.vert.glsl?raw";
@@ -39,6 +40,24 @@ export class TerrainPass {
   // Scratch RGBA buffer for rect sub-uploads; grown as needed and reused
   // across applyTerrainRects calls.
   private rgbaScratch = new Uint8Array(0);
+  /** Every tile inside an oil pocket's disc (drawn as oil while land). */
+  private readonly oilTiles: ReadonlySet<number>;
+
+  private withOil(terrainColors?: TerrainColorOverrides): Uint8Array {
+    const bytes = this.terrainSource();
+    return this.paintOil(
+      buildTerrainRGBA(bytes, this.mapW, this.mapH, terrainColors),
+      bytes,
+    );
+  }
+
+  /** Recolors the oil pockets' land in a whole-map RGBA bake. */
+  private paintOil(rgba: Uint8Array, bytes: Uint8Array): Uint8Array {
+    for (const t of this.oilTiles) {
+      paintOilTile(bytes[t], rgba, t * 4);
+    }
+    return rgba;
+  }
 
   constructor(
     private gl: WebGL2RenderingContext,
@@ -51,7 +70,9 @@ export class TerrainPass {
     mapW: number,
     mapH: number,
     terrainColors?: TerrainColorOverrides,
+    oilPockets: readonly OilPocket[] = [],
   ) {
+    this.oilTiles = oilPocketTiles(oilPockets, mapW, mapH);
     this.mapW = mapW;
     this.mapH = mapH;
     this.terrainColors = terrainColors;
@@ -69,7 +90,10 @@ export class TerrainPass {
       internalFormat: gl.RGBA8,
       format: gl.RGBA,
       type: gl.UNSIGNED_BYTE,
-      data: buildTerrainRGBA(terrainBytes, mapW, mapH, terrainColors),
+      data: this.paintOil(
+        buildTerrainRGBA(terrainBytes, mapW, mapH, terrainColors),
+        terrainBytes,
+      ),
       filter: gl.NEAREST, // pixel-crisp at all zoom levels
     });
 
@@ -94,12 +118,7 @@ export class TerrainPass {
       this.mapH,
       gl.RGBA,
       gl.UNSIGNED_BYTE,
-      buildTerrainRGBA(
-        this.terrainSource(),
-        this.mapW,
-        this.mapH,
-        terrainColors,
-      ),
+      this.withOil(terrainColors),
     );
   }
 
@@ -129,6 +148,13 @@ export class TerrainPass {
           i * 4,
           this.terrainColors,
         );
+        if (this.oilTiles.size > 0) {
+          const tile =
+            (r.y + Math.floor(i / r.w)) * this.mapW + r.x + (i % r.w);
+          if (this.oilTiles.has(tile)) {
+            paintOilTile(bytes[offset + i], this.rgbaScratch, i * 4);
+          }
+        }
       }
       gl.texSubImage2D(
         gl.TEXTURE_2D,
@@ -165,4 +191,38 @@ export class TerrainPass {
     gl.deleteTexture(this.tex);
     // VAO + buffer leak is acceptable on dispose (context is being destroyed)
   }
+}
+
+/** Tile indices inside the oil pockets' discs. */
+function oilPocketTiles(
+  pockets: readonly OilPocket[],
+  mapW: number,
+  mapH: number,
+): Set<number> {
+  const tiles = new Set<number>();
+  for (const p of pockets) {
+    const r2 = p.radius * p.radius + p.radius;
+    for (let dy = -p.radius; dy <= p.radius; dy++) {
+      for (let dx = -p.radius; dx <= p.radius; dx++) {
+        const x = p.x + dx;
+        const y = p.y + dy;
+        if (x < 0 || y < 0 || x >= mapW || y >= mapH) continue;
+        if (dx * dx + dy * dy <= r2) tiles.add(y * mapW + x);
+      }
+    }
+  }
+  return tiles;
+}
+
+/**
+ * Oil-black land with a darker rim, so a pocket stands out from ordinary
+ * islands. Water (a pocket a water nuke sank) keeps its own colour.
+ */
+function paintOilTile(terrainByte: number, out: Uint8Array, offset: number) {
+  if ((terrainByte & 0x80) === 0) return;
+  const rim = (terrainByte & 0x40) !== 0;
+  out[offset] = rim ? 26 : 48;
+  out[offset + 1] = rim ? 24 : 42;
+  out[offset + 2] = rim ? 30 : 56;
+  out[offset + 3] = 255;
 }

@@ -119,6 +119,11 @@ const unitOptions: { type: UnitType; translationKey: string }[] = [
   { type: UnitType.HydrogenBomb, translationKey: "unit_type.hydrogen_bomb" },
   { type: UnitType.MIRV, translationKey: "unit_type.mirv" },
   { type: UnitType.Factory, translationKey: "unit_type.factory" },
+  { type: UnitType.Submarine, translationKey: "unit_type.submarine" },
+  { type: UnitType.CruiseMissile, translationKey: "unit_type.cruise_missile" },
+  { type: UnitType.SonarStation, translationKey: "unit_type.sonar_station" },
+  { type: UnitType.OilRig, translationKey: "unit_type.oil_rig" },
+  { type: UnitType.NavalMine, translationKey: "unit_type.naval_mine" },
 ];
 
 const MAP_ICON = svg`<path

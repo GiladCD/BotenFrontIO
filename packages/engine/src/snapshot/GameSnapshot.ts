@@ -70,6 +70,8 @@ const RootSchema = z.compile(
     gameID: z.string().nullable(),
     tick: z.number().int(),
     gameConfig: z.unknown(),
+    /** Absent (false) in snapshots from before oil pockets. */
+    oilPockets: z.boolean().default(false),
     game: VersionedSchema,
     map: VersionedSchema,
     miniMap: VersionedSchema,
@@ -194,6 +196,7 @@ export function snapshotGameData(game: Game, opts: SnapshotOptions = {}): Root {
     tick: g.ticks(),
     // Canonical (schema) key order, which is what a restored game holds.
     gameConfig: GameConfigSchema.parse(g.config().gameConfig()),
+    oilPockets: g.map().oilPockets().length > 0,
     game: gameState,
     map: w.versioned(GameMapSnapshot, (g.map() as GameMapImpl).snapshot()),
     miniMap: w.versioned(
@@ -255,6 +258,7 @@ export function readSnapshotHeader(bytes: Uint8Array): SnapshotHeader {
     tick: root.tick,
     gameConfig: GameConfigSchema.parse(root.gameConfig),
     humans,
+    oilPockets: root.oilPockets,
   };
 }
 

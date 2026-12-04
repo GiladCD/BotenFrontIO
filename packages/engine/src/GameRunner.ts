@@ -70,7 +70,8 @@ export async function createGameRunner(
   editor = false,
 ): Promise<GameRunner> {
   const config = new EngineConfig(gameStart.config, false, gameStart.listed);
-  const gameMap = await loadGameMap(gameStart.config, map);
+  // The editor shows and saves the bare map, without oil pockets.
+  const gameMap = await loadGameMap(gameStart.config, map, !editor);
   const random = new PseudoRandom(simpleHash(gameStart.gameID));
 
   const humans = gameStart.players.map((p) => {
@@ -126,6 +127,7 @@ export async function createGameRunner(
 function loadGameMap(
   config: Pick<GameStartInfo["config"], "gameMap" | "gameMapSize">,
   map: MapFiles,
+  oilPockets: boolean,
 ) {
   if (
     (config.gameMap !== CustomGameMap && map.map !== config.gameMap) ||
@@ -136,7 +138,7 @@ function loadGameMap(
         `the files passed are ${map.map} (${map.mapSize})`,
     );
   }
-  return loadTerrainMap(map);
+  return loadTerrainMap(map, { oilPockets });
 }
 
 /**
@@ -153,7 +155,7 @@ export async function createGameRunnerFromSnapshot(
   callBack: (gu: GameUpdateViewData | ErrorUpdate) => void,
 ): Promise<GameRunner> {
   const header = readSnapshotHeader(snapshot);
-  const gameMap = await loadGameMap(header.gameConfig, map);
+  const gameMap = await loadGameMap(header.gameConfig, map, header.oilPockets);
   const game = restoreGame(snapshot, {
     config: (gc) => new EngineConfig(gc, false, gameStart.listed),
     gameMap: gameMap.gameMap,

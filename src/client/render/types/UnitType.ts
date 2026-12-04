@@ -21,6 +21,8 @@ export const UT_SAM_MISSILE = "SAMMissile" as const;
 export const UT_SHELL = "Shell" as const;
 export const UT_MIRV_WARHEAD = "MIRV Warhead" as const;
 export const UT_TRAIN = "Train" as const;
+export const UT_SUBMARINE = "Submarine" as const;
+export const UT_CRUISE_MISSILE = "Cruise Missile" as const;
 
 // Structures
 export const UT_CITY = "City" as const;
@@ -29,6 +31,10 @@ export const UT_FACTORY = "Factory" as const;
 export const UT_DEFENSE_POST = "Defense Post" as const;
 export const UT_SAM_LAUNCHER = "SAM Launcher" as const;
 export const UT_MISSILE_SILO = "Missile Silo" as const;
+export const UT_SONAR_STATION = "Sonar Station" as const;
+export const UT_OIL_RIG = "Oil Rig" as const;
+/** On water, but drawn and destroyed like a structure. */
+export const UT_NAVAL_MINE = "Naval Mine" as const;
 
 // ---------------------------------------------------------------------------
 // Derived sets
@@ -41,6 +47,9 @@ export const STRUCTURE_TYPES: ReadonlySet<string> = new Set([
   UT_DEFENSE_POST,
   UT_SAM_LAUNCHER,
   UT_MISSILE_SILO,
+  UT_SONAR_STATION,
+  UT_OIL_RIG,
+  UT_NAVAL_MINE,
 ]);
 
 export const NUKE_TYPES: ReadonlySet<string> = new Set([
@@ -67,6 +76,18 @@ export const TRAIL_TYPES: ReadonlySet<string> = new Set([
   UT_MIRV,
   UT_MIRV_WARHEAD,
 ]);
+
+/**
+ * Units drawn turned toward where they are heading (UnitPass). Everything
+ * else is drawn upright and is rotationally symmetric.
+ */
+export const ROTATING_TYPES: ReadonlySet<string> = new Set([
+  UT_SUBMARINE,
+  UT_CRUISE_MISSILE,
+]);
+
+/** Units only their owner and the owner's friends can see (UnitPass). */
+export const STEALTH_TYPES: ReadonlySet<string> = new Set([UT_SUBMARINE]);
 
 /** Blast radii (in tiles) matching upstream DefaultConfig.nukeMagnitudes(). */
 export const NUKE_MAGNITUDES: Readonly<
@@ -99,4 +120,9 @@ export const ALL_UNIT_TYPES = [
   UT_SAM_LAUNCHER,
   UT_MISSILE_SILO,
   UT_TRAIN,
+  UT_SUBMARINE,
+  UT_CRUISE_MISSILE,
+  UT_SONAR_STATION,
+  UT_OIL_RIG,
+  UT_NAVAL_MINE,
 ] as const;

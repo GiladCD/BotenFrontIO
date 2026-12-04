@@ -21,7 +21,7 @@ export function getSpawnTiles(
   const spawnTiles = Array.from(gm.bfs(tile, euclDistFN(tile, 4, true)));
 
   const isInvalid = (t: TileRef) =>
-    gm.hasOwner(t) || !gm.isLand(t) || gm.isImpassable(t);
+    gm.hasOwner(t) || !gm.isLand(t) || gm.isImpassable(t) || gm.isOilPocket(t);
 
   if (!requireAllValid) {
     return spawnTiles.filter((t) => !isInvalid(t));

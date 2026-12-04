@@ -134,8 +134,10 @@ export class WarshipExecution implements Execution {
       return;
     }
 
-    // Priority 2: Fight enemy warship if in range
-    if (this.warship.targetUnit()?.type() === UnitType.Warship) {
+    // Priority 2: Fight an enemy warship, or a submarine that has given
+    // itself away by firing, if in range
+    const fightType = this.warship.targetUnit()?.type();
+    if (fightType === UnitType.Warship || fightType === UnitType.Submarine) {
       this.shootTarget();
       this.patrol();
       return;
@@ -247,12 +249,21 @@ export class WarshipExecution implements Execution {
   }
 
   private findRetreatAggroTarget(): Unit | undefined {
-    return this.findBestTarget([UnitType.TransportShip, UnitType.Warship]);
+    return this.findBestTarget([
+      UnitType.TransportShip,
+      UnitType.Submarine,
+      UnitType.Warship,
+    ]);
   }
 
   private findTargetUnit(): Unit | undefined {
     return this.findBestTarget(
-      [UnitType.TransportShip, UnitType.Warship, UnitType.TradeShip],
+      [
+        UnitType.TransportShip,
+        UnitType.Submarine,
+        UnitType.Warship,
+        UnitType.TradeShip,
+      ],
       true,
     );
   }
@@ -296,7 +307,9 @@ export class WarshipExecution implements Execution {
         !owner.canAttackPlayer(unit.owner(), true) ||
         this.alreadySentShell.has(unit) ||
         (unit.type() === UnitType.Warship &&
-          unit.warshipState().state === "docked")
+          unit.warshipState().state === "docked") ||
+        // A submarine is only a target while it shows itself.
+        (unit.type() === UnitType.Submarine && !unit.isRevealed())
       ) {
         continue;
       }
@@ -336,8 +349,16 @@ export class WarshipExecution implements Execution {
         }
       }
 
+      // Transports, then a revealed submarine (it vanishes again soon),
+      // then warships, then trade ships.
       const typePriority =
-        type === UnitType.TransportShip ? 0 : type === UnitType.Warship ? 1 : 2;
+        type === UnitType.TransportShip
+          ? 0
+          : type === UnitType.Submarine
+            ? 1
+            : type === UnitType.Warship
+              ? 2
+              : 3;
 
       if (
         bestUnit === undefined ||

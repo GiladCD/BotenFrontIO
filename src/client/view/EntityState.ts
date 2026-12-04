@@ -74,6 +74,8 @@ export function unitStateFromUpdate(u: UnitUpdate): UnitState {
     samUpgradeStartRange: u.samUpgrade?.startRange ?? null,
     samUpgradeTargetLevel: u.samUpgrade?.targetLevel ?? null,
     samUpgradeDuration: u.samUpgrade?.duration ?? null,
+    subRevealed: u.submarineState?.revealed ?? false,
+    subLaunching: u.submarineState?.launching ?? false,
   };
 }
 
@@ -98,6 +100,8 @@ export function applyUnitUpdateInPlace(target: UnitState, u: UnitUpdate): void {
   target.targetTile = u.targetTile ?? null;
   target.troops = u.troops;
   target.missileTimerQueue = u.missileTimerQueue;
+  target.subRevealed = u.submarineState?.revealed ?? false;
+  target.subLaunching = u.submarineState?.launching ?? false;
   target.level = u.level;
   target.veterancy = u.warshipState?.veterancy ?? 0;
   target.hasTrainStation = u.hasTrainStation;

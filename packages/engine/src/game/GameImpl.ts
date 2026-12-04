@@ -1,4 +1,8 @@
-import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
+import {
+  GameMap,
+  OilPocket,
+  TileRef,
+} from "@openfront/engine-api/game/GameMap";
 import {
   Cell,
   ColoredTeams,
@@ -785,6 +789,10 @@ export class GameImpl implements Game {
   }
 
   onUnitMoved(unit: Unit): void {
+    // A unit deleted mid-tick (a train carriage caught in a nuke blast) can
+    // still be moved by its execution later in the same tick; putting it back
+    // in the grid would leave a dead unit there.
+    if (!unit.isActive()) return;
     this.updateUnitTile(unit);
     this.maybeAddUnitUpdate(unit);
   }
@@ -1596,6 +1604,12 @@ export class GameImpl implements Game {
   }
   isImpassable(ref: TileRef): boolean {
     return this._map.isImpassable(ref);
+  }
+  oilPockets(): readonly OilPocket[] {
+    return this._map.oilPockets();
+  }
+  isOilPocket(ref: TileRef): boolean {
+    return this._map.isOilPocket(ref);
   }
   isOceanShore(ref: TileRef): boolean {
     return this._map.isOceanShore(ref);

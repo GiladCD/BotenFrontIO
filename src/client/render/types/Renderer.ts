@@ -1,4 +1,4 @@
-import type { TileRef } from "@openfront/engine-api/game/GameMap";
+import type { OilPocket, TileRef } from "@openfront/engine-api/game/GameMap";
 
 /** TrainType enum — numeric values matching UnitState.trainType. */
 export enum TrainType {
@@ -124,6 +124,10 @@ export interface UnitState {
   samUpgradeStartRange: number | null;
   samUpgradeTargetLevel: number | null;
   samUpgradeDuration: number | null;
+  /** Submarines: shown to enemies (around firing a cruise missile). */
+  subRevealed?: boolean;
+  /** Submarines: about to fire, flashing red. */
+  subLaunching?: boolean;
 }
 
 /** Minimal dead-unit data needed by the FX pass. */
@@ -257,6 +261,24 @@ export interface GhostPreviewData {
  */
 export type RangeWarning = "none" | "breaksAlliance" | "traitor";
 
+/**
+ * Aiming overlay for cruise missiles: how far each of the
+ * player's launchers reaches, the enemy SAM guns a cruise missile steers
+ * around, and the route the strike will fly.
+ */
+export interface AimOverlayData {
+  /** Colour scheme; "cruise" draws in amber. */
+  kind: "cruise";
+  /** Launcher reach (tile coords); `ready` = can fire now. */
+  launchers: Array<{ x: number; y: number; r: number; ready: boolean }>;
+  /** Gun ranges the route avoids (cruise only). */
+  zones: Array<{ x: number; y: number; r: number }>;
+  /** Waypoints from the launcher that would fire to the target, or null. */
+  route: Array<{ x: number; y: number }> | null;
+  /** The target sits under a gun: the missile will be shot down. */
+  doomed: boolean;
+}
+
 /** Nuke trajectory preview data — Bezier control points + color thresholds. */
 export interface NukeTrajectoryData {
   /** Bezier control points (world-space tile coordinates). */
@@ -318,4 +340,6 @@ export interface RendererConfig {
    * arrive after construction (e.g. bots are created on tick 1).
    */
   maxPlayers?: number;
+  /** The map's oil pockets (GameMap.oilPockets), painted as oil on the terrain. */
+  oilPockets?: readonly OilPocket[];
 }

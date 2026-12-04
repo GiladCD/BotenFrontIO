@@ -276,6 +276,16 @@ export class EngineConfig extends Config {
     return this.trainStationMaxRange() * 1.4142;
   }
 
+  /**
+   * What one oil tanker earns its owner on arrival: a flat sum plus a little
+   * for the distance sailed. Roughly a short trade run, so a rig pays for
+   * itself in about ten tankers -- worth fighting over, not a gold fountain.
+   */
+  oilTankerGold(dist: number, player: PlayerLike): Gold {
+    const baseGold = 40_000 + 30 * Math.min(dist, 1000);
+    return BigInt(Math.floor(baseGold * this.goldMultiplierFor(player)));
+  }
+
   tradeShipGold(dist: number, player: PlayerLike): Gold {
     // Sigmoid: concave start, sharp S-curve middle, linear end - heavily punishes trades under range debuff.
     const debuff = this.tradeShipShortRangeDebuff();
@@ -396,6 +406,41 @@ export class EngineConfig extends Config {
           (numUnits: number) => Math.min(1_000_000, pow2(numUnits) * 125_000),
           UnitType.Factory,
           UnitType.Port,
+        );
+      case UnitType.Submarine:
+        return this.costWrapper(
+          (numUnits: number) => Math.min(1_500_000, (numUnits + 1) * 500_000),
+          UnitType.Submarine,
+        );
+      case UnitType.CruiseMissile:
+        // Price creep: every missile the player has fired makes the next one
+        // dearer, up to a cap, so one rich player cannot spam them.
+        return (game: Game, player: Player) => {
+          if (
+            player.type() === PlayerType.Human &&
+            this.hasInfiniteGoldFor(player)
+          ) {
+            return 0n;
+          }
+          return BigInt(
+            cruiseMissileCost(player.unitsConstructed(UnitType.CruiseMissile)),
+          );
+        };
+      case UnitType.SonarStation:
+        return this.costWrapper(
+          (numUnits: number) => Math.min(1_000_000, (numUnits + 1) * 300_000),
+          UnitType.SonarStation,
+        );
+      case UnitType.OilRig:
+        return this.costWrapper(
+          (numUnits: number) => Math.min(1_500_000, (numUnits + 1) * 500_000),
+          UnitType.OilRig,
+        );
+      case UnitType.NavalMine:
+        // Priced like a defense post.
+        return this.costWrapper(
+          (numUnits: number) => Math.min(250_000, (numUnits + 1) * 50_000),
+          UnitType.NavalMine,
         );
       case UnitType.TransportShip:
       case UnitType.Shell:
@@ -829,4 +874,12 @@ export class EngineConfig extends Config {
   defensePostTargettingRange(): number {
     return 75;
   }
+}
+
+/**
+ * A cruise missile's price after `fired` missiles: 400k, 40k more for every
+ * one fired before, never above 1M.
+ */
+export function cruiseMissileCost(fired: number): number {
+  return Math.min(1_000_000, 400_000 + 40_000 * fired);
 }

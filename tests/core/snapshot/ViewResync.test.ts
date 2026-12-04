@@ -53,7 +53,12 @@ async function firstTickView(resync: boolean) {
   if (resync) runner.game.queueViewResync();
   stepScripted(runner);
 
-  const view = (await loadTerrainMap(await mapFiles())).gameMap as GameMapImpl;
+  // The snapshot predates oil pockets, so it plays on the bare map.
+  const view = (
+    await loadTerrainMap(await mapFiles(), {
+      oilPockets: readSnapshotHeader(SNAPSHOT).oilPockets,
+    })
+  ).gameMap as GameMapImpl;
   const [gu] = updates;
   for (let i = 0; i + 1 < gu.packedTileUpdates.length; i += 2) {
     view.updateTile(gu.packedTileUpdates[i], gu.packedTileUpdates[i + 1]);

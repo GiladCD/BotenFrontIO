@@ -10,7 +10,9 @@ import type { Config } from "@openfront/engine-lib/configuration/Config";
 import type { ConquestFx, DeadUnitFx, RendererConfig } from "../../../types";
 import {
   STRUCTURE_TYPES,
+  UT_CRUISE_MISSILE,
   UT_SHELL,
+  UT_SUBMARINE,
   UT_TRAIN,
   UT_WARSHIP,
 } from "../../../types";
@@ -363,6 +365,23 @@ export class FxSpritePass {
     }
 
     if (typeName === UT_WARSHIP) {
+      this.pushFx(x, y, FX_UNIT_EXPLOSION, now);
+      this.pushFx(x, y, FX_SINKING_SHIP, now);
+      return;
+    }
+
+    if (typeName === UT_CRUISE_MISSILE) {
+      // Warhead on target, or shot down on the way.
+      if (unit.reachedTarget) {
+        this.pushFx(x, y, FX_UNIT_EXPLOSION, now);
+        this.pushFx(x, y, FX_MINI_SMOKE_FIRE, now);
+      } else {
+        this.pushFx(x, y, FX_SAM_EXPLOSION, now);
+      }
+      return;
+    }
+
+    if (typeName === UT_SUBMARINE) {
       this.pushFx(x, y, FX_UNIT_EXPLOSION, now);
       this.pushFx(x, y, FX_SINKING_SHIP, now);
       return;

@@ -10,6 +10,7 @@ import {
   STRUCTURE_BULK_STEPS,
   Structures,
   UnitType,
+  WaterStructures,
 } from "@openfront/engine-api/game/GameTypes";
 import { Emoji, flattenedEmojiTable } from "@openfront/engine-api/Schemas";
 import { Config } from "@openfront/engine-lib/configuration/Config";
@@ -407,6 +408,8 @@ function getAllEnabledUnits(
     Structures.types.forEach(addIfEnabled);
   } else {
     BuildableAttacks.types.forEach(addIfEnabled);
+    // Mines go on open water, which is nobody's territory.
+    WaterStructures.types.forEach(addIfEnabled);
   }
 
   return units;
@@ -427,8 +430,10 @@ function createMenuElements(
       (item) =>
         unitTypes.has(item.unitType) &&
         (filterType === "attack"
-          ? BuildableAttacks.has(item.unitType)
-          : !BuildableAttacks.has(item.unitType)),
+          ? BuildableAttacks.has(item.unitType) ||
+            WaterStructures.has(item.unitType)
+          : !BuildableAttacks.has(item.unitType) &&
+            !WaterStructures.has(item.unitType)),
     )
     .map((item: BuildItemDisplay) => {
       return {

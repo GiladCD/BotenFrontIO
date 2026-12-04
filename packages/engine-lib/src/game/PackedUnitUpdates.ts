@@ -4,7 +4,7 @@ import {
   UnitUpdate,
 } from "@openfront/engine-api/game/GameUpdates";
 
-export const UNIT_UPDATE_STRIDE = 21;
+export const UNIT_UPDATE_STRIDE = 22;
 
 export const OFFSET_ID = 0;
 export const OFFSET_POS = 1;
@@ -27,6 +27,8 @@ export const OFFSET_NUKE_WAIT_TICKS = 17;
 export const OFFSET_PACKED_A = 18;
 export const OFFSET_PACKED_B = 19;
 export const OFFSET_LEVEL = 20;
+/** 0: no submarine state; else 1 | revealed << 1 | launching << 2. */
+export const OFFSET_SUBMARINE_STATE = 21;
 
 // unitType mapping
 export const PACKED_UNIT_TYPES: readonly UnitType[] = [
@@ -46,6 +48,11 @@ export const PACKED_UNIT_TYPES: readonly UnitType[] = [
   UnitType.MIRVWarhead, // 14
   UnitType.Train, // 15
   UnitType.Factory, // 16
+  UnitType.Submarine, // 17
+  UnitType.CruiseMissile, // 18
+  UnitType.SonarStation, // 19
+  UnitType.OilRig, // 20
+  UnitType.NavalMine, // 21
 ] as const;
 
 const UNIT_TYPE_TO_INT = new Map<UnitType, number>(
@@ -331,6 +338,12 @@ export class PackedUnitUpdateDecoder {
     return this.buffer[this.offset + OFFSET_NUKE_WAIT_TICKS];
   }
 
+  get submarineState(): { revealed: boolean; launching: boolean } | undefined {
+    const v = this.buffer[this.offset + OFFSET_SUBMARINE_STATE];
+    if (!v) return undefined;
+    return { revealed: (v & 2) !== 0, launching: (v & 4) !== 0 };
+  }
+
   get hasSamUpgrade(): boolean {
     return unpackBHasSamUpgrade(this.buffer[this.offset + OFFSET_PACKED_B]);
   }
@@ -413,6 +426,7 @@ export class PackedUnitUpdateDecoder {
       trainType: this.trainType,
       loaded: this.loaded,
       samUpgrade,
+      submarineState: this.submarineState,
       missileTimerQueue: [],
     };
   }
@@ -494,6 +508,11 @@ export function packUnitUpdates(units: UnitUpdate[]): {
     );
     packedUnitUpdates[offset + OFFSET_PACKED_B] = packB(update);
     packedUnitUpdates[offset + OFFSET_LEVEL] = update.level;
+    packedUnitUpdates[offset + OFFSET_SUBMARINE_STATE] = update.submarineState
+      ? 1 |
+        (update.submarineState.revealed ? 2 : 0) |
+        (update.submarineState.launching ? 4 : 0)
+      : 0;
 
     if (update.missileTimerQueue && update.missileTimerQueue.length > 0) {
       packedMissileTimers[timerOffset++] = update.id;

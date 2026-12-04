@@ -26,7 +26,12 @@ import {
 } from "../../Transport";
 import { UIState } from "../../UIState";
 import { GameView } from "../../view";
+const cruiseMissileIcon = assetUrl("images/CruiseMissileIconWhite.svg");
+const submarineIcon = assetUrl("images/SubmarineIconWhite.svg");
 const warshipIcon = assetUrl("images/BattleshipIconWhite.svg");
+const sonarIcon = assetUrl("images/SonarIconWhite.svg");
+const oilRigIcon = assetUrl("images/OilRigIconWhite.svg");
+const navalMineIcon = assetUrl("images/NavalMineIconWhite.svg");
 const cityIcon = assetUrl("images/CityIconWhite.svg");
 const factoryIcon = assetUrl("images/FactoryIconWhite.svg");
 const goldCoinIcon = assetUrl("images/GoldCoinIcon.svg");
@@ -77,6 +82,20 @@ const buildTable: BuildItemDisplay[][] = [
       countable: true,
     },
     {
+      unitType: UnitType.CruiseMissile,
+      icon: cruiseMissileIcon,
+      description: "build_menu.desc.cruise_missile",
+      key: "unit_type.cruise_missile",
+      countable: false,
+    },
+    {
+      unitType: UnitType.Submarine,
+      icon: submarineIcon,
+      description: "build_menu.desc.submarine",
+      key: "unit_type.submarine",
+      countable: true,
+    },
+    {
       unitType: UnitType.Port,
       icon: portIcon,
       description: "build_menu.desc.port",
@@ -116,6 +135,27 @@ const buildTable: BuildItemDisplay[][] = [
       icon: factoryIcon,
       description: "build_menu.desc.factory",
       key: "unit_type.factory",
+      countable: true,
+    },
+    {
+      unitType: UnitType.SonarStation,
+      icon: sonarIcon,
+      description: "build_menu.desc.sonar_station",
+      key: "unit_type.sonar_station",
+      countable: true,
+    },
+    {
+      unitType: UnitType.OilRig,
+      icon: oilRigIcon,
+      description: "build_menu.desc.oil_rig",
+      key: "unit_type.oil_rig",
+      countable: true,
+    },
+    {
+      unitType: UnitType.NavalMine,
+      icon: navalMineIcon,
+      description: "build_menu.desc.naval_mine",
+      key: "unit_type.naval_mine",
       countable: true,
     },
   ],

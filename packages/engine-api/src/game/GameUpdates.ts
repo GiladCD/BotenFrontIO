@@ -36,7 +36,7 @@ export interface GameUpdateViewData {
    */
   packedMotionPlans?: Uint32Array;
   /**
-   * Packed unit updates (stride of 21 floats per unit, see UNIT_UPDATE_STRIDE).
+   * Packed unit updates (stride of 22 floats per unit, see UNIT_UPDATE_STRIDE).
    */
   packedUnitUpdates?: Float64Array;
   /**
@@ -221,6 +221,18 @@ export interface UnitUpdate {
   trainType?: TrainType; // Only for trains
   loaded?: boolean; // Only for trains
   samUpgrade?: SamLauncherState;
+  /** Submarines only: whether enemies can see it right now. */
+  submarineState?: SubmarineState;
+}
+
+/**
+ * A submarine is hidden from enemies, except around firing a cruise missile:
+ * it shows itself (and flashes, `launching`) before the launch, and stays
+ * visible a while after. While `revealed`, enemy warships can shoot it.
+ */
+export interface SubmarineState {
+  revealed: boolean;
+  launching: boolean;
 }
 
 export interface AttackUpdate {

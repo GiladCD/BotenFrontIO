@@ -2,7 +2,7 @@
  * UnitPass — GPU-rendered mobile unit sprites.
  *
  * Renders all mobile (non-structure) units: boats, nukes, shells, SAM
- * missiles, and MIRV warheads. All unit types are rotationally symmetric
+ * missiles, MIRV warheads, fighter jets, submarines and cruise missiles. All unit types are rotationally symmetric
  * — no rotation needed. Sprites are tiny grayscale PNGs colorized on the
  * GPU using the standard 3-band gray replacement (180/130/70). MIRV
  * Warhead uses a programmatic 3×3 white square (colorized to border
@@ -10,10 +10,10 @@
  *
  * Two instanced draw calls per frame — ground units and missiles are
  * split into separate buffers for correct layer ordering:
- *   Ground/sea (boats, trains) → rendered below structures
- *   Missiles (nukes, shells, SAM, MIRV warheads) → rendered above structures
+ *   Ground/sea (boats, trains, submarines) → rendered below structures
+ *   Missiles (nukes, shells, SAM, MIRV warheads, jets, cruise missiles) → above
  *
- * Atlas layout (12 columns × 13px cells, pre-built by generate-sprite-atlases.mjs):
+ * Atlas layout (16 columns × 13px cells, pre-built by generate-sprite-atlases.mjs):
  *   Col 0: Transport (5×5)
  *   Col 1: Trade Ship (5×5)
  *   Col 2: Warship (11×11)
@@ -26,6 +26,13 @@
  *   Col 9: Train Engine (5×5)
  *   Col 10: Train Carriage (5×5)
  *   Col 11: Train Carriage Loaded (5×5)
+ *   Col 12: Submarine (5×13, bow up)
+ *   Col 13: Cruise missile (5×11, nose up)
+ *
+ * The last two turn to face their heading (ROTATING_TYPES): the vertex
+ * shader rotates their cell, enlarged so a turned sprite is not clipped.
+ * Enemy submarines (STEALTH_TYPES) are not drawn, except while one shows
+ * itself to fire (UnitState.subRevealed); one about to fire flashes red.
  *
  * Data flow:
  *   FrameSnapshot.units → filter by typeToAtlasIdx → instance VBO → GPU
@@ -38,12 +45,16 @@ import type { RendererConfig, UnitState } from "../../types";
 import {
   SMOOTHED_NUKE_TYPES,
   TrainType,
+  ROTATING_TYPES,
+  STEALTH_TYPES,
   UT_ATOM_BOMB,
+  UT_CRUISE_MISSILE,
   UT_HYDROGEN_BOMB,
   UT_MIRV,
   UT_MIRV_WARHEAD,
   UT_SAM_MISSILE,
   UT_SHELL,
+  UT_SUBMARINE,
   UT_TRADE_SHIP,
   UT_TRAIN,
   UT_TRANSPORT,
@@ -60,6 +71,7 @@ import {
   WARSHIP_EFFECT_BLOCK,
 } from "../utils/ColorUtils";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
+import { byteToHeading, headingToByte, UnitMotion } from "../utils/UnitMotion";
 
 const unitAtlasUrl = assetUrl("atlases/unit-atlas.png");
 
@@ -85,6 +97,8 @@ const UNIT_ORDER = [
   "TrainEngine",
   "TrainCarriage",
   "TrainCarriageLoaded",
+  UT_SUBMARINE,
+  UT_CRUISE_MISSILE,
 ] as const;
 
 const ATLAS_COLS = UNIT_ORDER.length;
@@ -98,6 +112,7 @@ const WARSHIP_COL = UNIT_ORDER.indexOf(UT_WARSHIP);
 /** First atlas column of the train sprites (engine, carriage, loaded
  *  carriage are contiguous) — gates the train cosmetic effect. */
 const TRAIN_FIRST_COL = UNIT_ORDER.indexOf("TrainEngine");
+const TRAIN_LAST_COL = UNIT_ORDER.indexOf("TrainCarriageLoaded");
 
 // ---------------------------------------------------------------------------
 // Instance data layout
@@ -109,7 +124,8 @@ const TRAIN_FIRST_COL = UNIT_ORDER.indexOf("TrainEngine");
  *   uint8 atlasIdx         —  1 byte  (atlas column 0–11)
  *   uint8 flags            —  1 byte  (0 = normal, 1 = flicker, 2 = angry, 3 = trade-friendly, 4 = retreating, 5 = flicker-untargetable)
  *   uint8 flickerHash      —  1 byte  (per-instance flicker phase offset)
- *   1 byte padding         — aligns to 4-byte boundary
+ *   uint8 heading          —  1 byte  (0 = drawn upright; 1–255 = turned
+ *                                      clockwise by (heading − 1) / 254 turns)
  */
 const FLOATS_PER_INSTANCE = 4;
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
@@ -122,6 +138,7 @@ const FLAG_TRADE_FRIENDLY = 3;
 const FLAG_RETREATING = 4;
 const FLAG_FLICKER_UNTARGETABLE = 5;
 const FLAG_TRADE_SELF = 6;
+const FLAG_SUB_LAUNCHING = 7;
 
 /** Atlas column indices for train sub-types (resolved from trainType + loaded) */
 const TRAIN_ENGINE_COL = UNIT_ORDER.indexOf("TrainEngine");
@@ -147,6 +164,7 @@ const MISSILE_TYPES: ReadonlySet<string> = new Set([
   UT_SAM_MISSILE,
   UT_SHELL,
   UT_MIRV_WARHEAD,
+  UT_CRUISE_MISSILE,
 ]);
 
 /** Values per smoothing segment in the flat `smoothSegs` array:
@@ -186,9 +204,9 @@ function createUnitVao(
   gl.vertexAttribPointer(1, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
   gl.vertexAttribDivisor(1, 1);
 
-  // Attribute 2: per-instance (atlasIdx, flags, flickerHash) — 3 uint8s at offset 12, converted to float
+  // Attribute 2: per-instance (atlasIdx, flags, flickerHash, heading) — 4 uint8s at offset 12, converted to float
   gl.enableVertexAttribArray(2);
-  gl.vertexAttribPointer(2, 3, gl.UNSIGNED_BYTE, false, BYTES_PER_INSTANCE, 12);
+  gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, BYTES_PER_INSTANCE, 12);
   gl.vertexAttribDivisor(2, 1);
 
   gl.bindVertexArray(null);
@@ -259,6 +277,20 @@ export class UnitPass {
 
   // Trade-friendly detection: enemy trade ships heading to a self/allied port
   private localPlayerID = 0;
+  /** Last heading byte of each turning unit, by id (see headingByte). */
+  private headings = new Map<number, number>();
+  /**
+   * Submarines glide between tiles and turn gradually (UnitMotion); turning
+   * missiles keep their tick lerp but turn gradually too.
+   */
+  private subMotion: UnitMotion;
+  private missileMotion = new UnitMotion(1, 70, 2);
+  /** (instanceIdx, unitId, tileX, tileY) of each gliding ground unit. */
+  private glideRefs: number[] = [];
+  /** (instanceIdx, unitId, goalHeadingByte) of each turning missile. */
+  private missileTurnRefs: number[] = [];
+  private lastGlideMs = 0;
+  private lastMissileTurnMs = 0;
   private friendlyOwners = new Set<number>();
   private structures: Map<number, UnitState> = new Map();
 
@@ -276,6 +308,9 @@ export class UnitPass {
     this.paletteTex = paletteTex;
     this.effectTex = effectTex;
     this.tickIntervalMs = config.msPerTick();
+    // A sub steps a tile about every tick: trail its tile by ~1.5 steps so the
+    // staircase smooths out, and swing at most ~200° a second.
+    this.subMotion = new UnitMotion(this.tickIntervalMs * 1.5, 220, 0.55);
 
     // Build unitType string → atlas column mapping
     for (let i = 0; i < header.unitTypes.length; i++) {
@@ -297,6 +332,7 @@ export class UnitPass {
         WARSHIP_COL,
         WARSHIP_EFFECT_ROW_BASE: WARSHIP_EFFECT_BLOCK * MAX_TRAIL_COLORS,
         TRAIN_FIRST_COL,
+        TRAIN_LAST_COL,
         TRAIN_EFFECT_ROW_BASE: TRAIN_EFFECT_BLOCK * MAX_TRAIL_COLORS,
       }),
       "UnitPass",
@@ -404,12 +440,31 @@ export class UnitPass {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
 
+  /**
+   * The heading byte of a turning unit: from its last step, or the last one
+   * it took when it stands still (a submarine waiting on station keeps
+   * pointing where it sailed). Starts pointing up (north).
+   */
+  private headingByte(unit: UnitState): number {
+    if (unit.lastPos !== unit.pos) {
+      const dx = (unit.pos % this.mapW) - (unit.lastPos % this.mapW);
+      const dy =
+        Math.floor(unit.pos / this.mapW) - Math.floor(unit.lastPos / this.mapW);
+      // Clockwise from north; world y grows downward.
+      let turns = Math.atan2(dx, -dy) / (2 * Math.PI);
+      if (turns < 0) turns += 1;
+      this.headings.set(unit.id, 1 + (Math.round(turns * 254) % 254));
+    }
+    return this.headings.get(unit.id) ?? 1;
+  }
+
   private emitGround(
     x: number,
     y: number,
     ownerID: number,
     atlasIdx: number,
     flags: number,
+    heading = 0,
   ): void {
     this.groundBuf.ensureCapacity(this.groundCount + 1);
     const off = this.groundCount * FLOATS_PER_INSTANCE;
@@ -420,6 +475,7 @@ export class UnitPass {
     this.groundBuf.uint8[byteOff + 12] = atlasIdx;
     this.groundBuf.uint8[byteOff + 13] = flags;
     this.groundBuf.uint8[byteOff + 14] = flickerHashByte(x, y);
+    this.groundBuf.uint8[byteOff + 15] = heading;
     this.groundCount++;
   }
 
@@ -429,6 +485,7 @@ export class UnitPass {
     ownerID: number,
     atlasIdx: number,
     flags: number,
+    heading = 0,
   ): void {
     this.missileBuf.ensureCapacity(this.missileCount + 1);
     const off = this.missileCount * FLOATS_PER_INSTANCE;
@@ -439,6 +496,7 @@ export class UnitPass {
     this.missileBuf.uint8[byteOff + 12] = atlasIdx;
     this.missileBuf.uint8[byteOff + 13] = flags;
     this.missileBuf.uint8[byteOff + 14] = flickerHashByte(x, y);
+    this.missileBuf.uint8[byteOff + 15] = heading;
     this.missileCount++;
   }
 
@@ -454,9 +512,17 @@ export class UnitPass {
     this.groundCount = 0;
     this.missileCount = 0;
     this.smoothSegs.length = 0;
+    this.glideRefs.length = 0;
+    this.missileTurnRefs.length = 0;
 
     for (const unit of units.values()) {
-      if (!unit.isActive || unit.waitTicks > 0) continue;
+      if (!unit.isActive) {
+        this.headings.delete(unit.id);
+        this.subMotion.forget(unit.id);
+        this.missileMotion.forget(unit.id);
+        continue;
+      }
+      if (unit.waitTicks > 0) continue;
 
       let atlasIdx = this.typeToAtlasCol.get(unit.unitType);
 
@@ -474,6 +540,21 @@ export class UnitPass {
       }
 
       if (atlasIdx === undefined) continue;
+
+      // Enemy submarines stay hidden unless one shows itself to fire;
+      // spectators (no local player) see all.
+      if (
+        STEALTH_TYPES.has(unit.unitType) &&
+        !unit.subRevealed &&
+        this.localPlayerID > 0 &&
+        unit.ownerID !== this.localPlayerID &&
+        !this.friendlyOwners.has(unit.ownerID)
+      ) {
+        continue;
+      }
+      const heading = ROTATING_TYPES.has(unit.unitType)
+        ? this.headingByte(unit)
+        : 0;
 
       const isRetreatingWarship =
         unit.unitType === UT_WARSHIP && unit.retreating;
@@ -509,7 +590,9 @@ export class UnitPass {
       }
 
       let flags = FLAG_NORMAL;
-      if (tradeFlag !== FLAG_NORMAL) {
+      if (unit.unitType === UT_SUBMARINE && unit.subLaunching) {
+        flags = FLAG_SUB_LAUNCHING;
+      } else if (tradeFlag !== FLAG_NORMAL) {
         flags = tradeFlag;
       } else if (isRetreatingWarship) {
         flags = FLAG_RETREATING;
@@ -526,14 +609,28 @@ export class UnitPass {
 
       if (isMissile) {
         if (
-          SMOOTHED_NUKE_TYPES.has(unit.unitType) &&
+          (SMOOTHED_NUKE_TYPES.has(unit.unitType) ||
+            ROTATING_TYPES.has(unit.unitType)) &&
           unit.lastPos !== unit.pos
         ) {
           const lx = unit.lastPos % this.mapW;
           const ly = (unit.lastPos - lx) / this.mapW;
           this.smoothSegs.push(this.missileCount, lx, ly, x, y);
         }
-        this.emitMissile(x, y, unit.ownerID, atlasIdx, flags);
+        if (ROTATING_TYPES.has(unit.unitType)) {
+          this.missileTurnRefs.push(this.missileCount, unit.id, heading);
+          const s = this.missileMotion.state(unit.id);
+          this.emitMissile(
+            x,
+            y,
+            unit.ownerID,
+            atlasIdx,
+            flags,
+            s ? headingToByte(s.heading) : heading,
+          );
+        } else {
+          this.emitMissile(x, y, unit.ownerID, atlasIdx, flags, heading);
+        }
 
         // Shells emit a second instance at lastPos (2-pixel trail effect)
         if (unit.unitType === UT_SHELL && unit.lastPos !== unit.pos) {
@@ -541,8 +638,20 @@ export class UnitPass {
           const ly = (unit.lastPos - lx) / this.mapW;
           this.emitMissile(lx, ly, unit.ownerID, atlasIdx, flags);
         }
+      } else if (ROTATING_TYPES.has(unit.unitType)) {
+        // Drawn where it has glided to so far; drawGround moves it on.
+        const s = this.subMotion.state(unit.id);
+        this.glideRefs.push(this.groundCount, unit.id, x, y);
+        this.emitGround(
+          s ? s.x : x,
+          s ? s.y : y,
+          unit.ownerID,
+          atlasIdx,
+          flags,
+          s ? headingToByte(s.heading) : heading,
+        );
       } else {
-        this.emitGround(x, y, unit.ownerID, atlasIdx, flags);
+        this.emitGround(x, y, unit.ownerID, atlasIdx, flags, heading);
       }
     }
 
@@ -630,6 +739,7 @@ export class UnitPass {
   /** Draw ground/sea units (boats, trains). Render below structures. */
   drawGround(cameraMatrix: Float32Array): void {
     if (this.groundCount === 0) return;
+    this.applyGlide();
     this.bindProgram(cameraMatrix);
     const gl = this.gl;
     gl.bindVertexArray(this.groundVao);
@@ -639,11 +749,81 @@ export class UnitPass {
   /** Draw missiles/projectiles (nukes, shells, SAM, MIRV warheads). Render above structures. */
   drawMissiles(cameraMatrix: Float32Array): void {
     if (this.missileCount === 0) return;
+    this.applyMissileTurns();
     this.applyMissileSmoothing();
     this.bindProgram(cameraMatrix);
     const gl = this.gl;
     gl.bindVertexArray(this.missileVao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.missileCount);
+  }
+
+  /** Milliseconds since `last`, clamped so a stalled tab doesn't lurch. */
+  private frameDt(last: number, now: number): number {
+    return last === 0 ? 16 : Math.min(100, Math.max(0, now - last));
+  }
+
+  /** Glide submarines toward their tiles and turn them, for this frame. */
+  private applyGlide(): void {
+    const refs = this.glideRefs;
+    if (refs.length === 0) return;
+    const now = performance.now();
+    const dt = this.frameDt(this.lastGlideMs, now);
+    this.lastGlideMs = now;
+    const f32 = this.groundBuf.float32;
+    const u8 = this.groundBuf.uint8;
+    for (let i = 0; i < refs.length; i += 4) {
+      const idx = refs[i];
+      const id = refs[i + 1];
+      const s = this.subMotion.glide(
+        id,
+        refs[i + 2],
+        refs[i + 3],
+        dt,
+        byteToHeading(this.headings.get(id) ?? 1),
+      );
+      f32[idx * FLOATS_PER_INSTANCE + 0] = s.x;
+      f32[idx * FLOATS_PER_INSTANCE + 1] = s.y;
+      u8[idx * BYTES_PER_INSTANCE + 15] = headingToByte(s.heading);
+    }
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.groundBuf.buffer);
+    gl.bufferSubData(
+      gl.ARRAY_BUFFER,
+      0,
+      f32,
+      0,
+      this.groundCount * FLOATS_PER_INSTANCE,
+    );
+  }
+
+  /** Turn jets and cruise missiles toward their course, for this frame. */
+  private applyMissileTurns(): void {
+    const refs = this.missileTurnRefs;
+    if (refs.length === 0) return;
+    const now = performance.now();
+    const dt = this.frameDt(this.lastMissileTurnMs, now);
+    this.lastMissileTurnMs = now;
+    const u8 = this.missileBuf.uint8;
+    for (let i = 0; i < refs.length; i += 3) {
+      const s = this.missileMotion.turn(
+        refs[i + 1],
+        byteToHeading(refs[i + 2]),
+        dt,
+      );
+      u8[refs[i] * BYTES_PER_INSTANCE + 15] = headingToByte(s.heading);
+    }
+    if (this.smoothSegs.length === 0) {
+      // applyMissileSmoothing uploads otherwise.
+      const gl = this.gl;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.missileBuf.buffer);
+      gl.bufferSubData(
+        gl.ARRAY_BUFFER,
+        0,
+        this.missileBuf.float32,
+        0,
+        this.missileCount * FLOATS_PER_INSTANCE,
+      );
+    }
   }
 
   /** Lerp smoothed nukes lastPos→pos by wall-clock progress through the

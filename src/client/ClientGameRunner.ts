@@ -586,6 +586,7 @@ function createWebGLView(
         mapHeight,
         unitTypes: [...ALL_UNIT_TYPES],
         players: [],
+        oilPockets: gameMap.oilPockets(),
         // Pre-allocate renderer textures for up to 1024 players. We add players
         // dynamically via view.addPlayers() as they come in from the simulation,
         // but the NamePass / palette / relation matrix all need a static upper

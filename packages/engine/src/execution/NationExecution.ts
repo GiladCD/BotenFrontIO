@@ -38,6 +38,7 @@ import { NationAttackBehavior } from "./nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "./nation/NationEmojiBehavior";
 import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
 import { NationNukeBehavior } from "./nation/NationNukeBehavior";
+import { NationStrikeBehavior } from "./nation/NationStrikeBehavior";
 import { NationStructureBehavior } from "./nation/NationStructureBehavior";
 import { NationWarshipBehavior } from "./nation/NationWarshipBehavior";
 import { tutorialCollapse } from "./nation/TutorialCollapse";
@@ -56,6 +57,8 @@ export class NationExecution implements Execution {
   private warshipBehavior!: NationWarshipBehavior;
   private nukeBehavior!: NationNukeBehavior;
   private structureBehavior!: NationStructureBehavior;
+  // Stateless, so not in snapshots: restoreSnapshot builds it afresh.
+  private strikeBehavior!: NationStrikeBehavior;
   private mg: Game;
   private player: Player | null = null;
 
@@ -267,6 +270,7 @@ export class NationExecution implements Execution {
     this.attackBehavior.maybeAttack();
     this.warshipBehavior.counterWarshipInfestation();
     this.nukeBehavior.maybeSendNuke();
+    this.strikeBehavior.maybeLaunchMissile();
   }
 
   private initializeBehaviors(): void {
@@ -314,6 +318,11 @@ export class NationExecution implements Execution {
       this.emojiBehavior,
     );
     this.structureBehavior = new NationStructureBehavior(
+      this.random,
+      this.mg,
+      this.player,
+    );
+    this.strikeBehavior = new NationStrikeBehavior(
       this.random,
       this.mg,
       this.player,
@@ -523,6 +532,7 @@ export class NationExecution implements Execution {
     this.attackBehavior = attack;
     this.nukeBehavior = nuke;
     this.structureBehavior = structure;
+    this.strikeBehavior = new NationStrikeBehavior(random, r.game, player);
   }
 }
 

@@ -220,6 +220,11 @@ export enum UnitType {
   MIRVWarhead = "MIRV Warhead",
   Train = "Train",
   Factory = "Factory",
+  Submarine = "Submarine",
+  CruiseMissile = "Cruise Missile",
+  SonarStation = "Sonar Station",
+  OilRig = "Oil Rig",
+  NavalMine = "Naval Mine",
 }
 
 export enum TrainType {
@@ -240,6 +245,8 @@ export const BuildableAttacks = unitTypeGroup([
   UnitType.HydrogenBomb,
   UnitType.MIRV,
   UnitType.Warship,
+  UnitType.Submarine,
+  UnitType.CruiseMissile,
 ] as const);
 
 export const Structures = unitTypeGroup([
@@ -249,10 +256,19 @@ export const Structures = unitTypeGroup([
   UnitType.MissileSilo,
   UnitType.Port,
   UnitType.Factory,
+  UnitType.SonarStation,
+  UnitType.OilRig,
 ] as const);
+
+/**
+ * Built like a structure, but on open water: it belongs to no territory, so
+ * it is neither captured nor removed when land changes hands.
+ */
+export const WaterStructures = unitTypeGroup([UnitType.NavalMine] as const);
 
 export const BuildMenus = unitTypeGroup([
   ...Structures.types,
+  ...WaterStructures.types,
   ...BuildableAttacks.types,
 ] as const);
 
@@ -484,6 +500,7 @@ export enum MessageType {
   DONATION_RECEIVED,
   CHAT,
   RENEW_ALLIANCE,
+  CRUISE_MISSILE_INBOUND,
 }
 
 // Message categories used for filtering events in the EventsDisplay
@@ -506,6 +523,7 @@ export const MESSAGE_TYPE_CATEGORIES: Record<MessageType, MessageCategory> = {
   [MessageType.NUKE_DETONATED]: MessageCategory.NUKE,
   [MessageType.HYDROGEN_BOMB_INBOUND]: MessageCategory.NUKE,
   [MessageType.NAVAL_INVASION_INBOUND]: MessageCategory.ATTACK,
+  [MessageType.CRUISE_MISSILE_INBOUND]: MessageCategory.ATTACK,
   [MessageType.SAM_MISS]: MessageCategory.ATTACK,
   [MessageType.SAM_HIT]: MessageCategory.ATTACK,
   [MessageType.CAPTURED_ENEMY_UNIT]: MessageCategory.ATTACK,

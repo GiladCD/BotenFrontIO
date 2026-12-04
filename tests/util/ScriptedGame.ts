@@ -414,6 +414,117 @@ function launchBombIntent(
   };
 }
 
+/** A submarine sent to the water near one of p's ports. */
+function buildSubmarineIntent(
+  game: Game,
+  p: Player,
+  rand: PseudoRandom,
+): Intent | null {
+  if (!canAfford(game, p, UnitType.Submarine)) return null;
+  const port = pick(
+    rand,
+    p.units(UnitType.Port).filter((u) => !u.isUnderConstruction()),
+  );
+  if (port === null) return null;
+  const water = nearbyWater(game, port.tile(), rand);
+  if (water === null || p.canBuild(UnitType.Submarine, water) === false) {
+    return null;
+  }
+  return { type: "build_unit", unit: UnitType.Submarine, tile: water };
+}
+
+/** An airstrike or cruise missile on an enemy structure in reach. */
+function strikeIntent(
+  game: Game,
+  p: Player,
+  rand: PseudoRandom,
+): Intent | null {
+  const unit = pick(
+    rand,
+    [UnitType.CruiseMissile].filter((t) => canAfford(game, p, t)),
+  );
+  if (unit === null) return null;
+  const targets = game
+    .units([...STRUCTURES])
+    .filter(
+      (s) =>
+        s.owner() !== p &&
+        !p.isFriendly(s.owner(), true) &&
+        p.canBuild(unit, s.tile()) !== false,
+    );
+  const target = pick(rand, targets);
+  if (target === null) return null;
+  return { type: "build_unit", unit, tile: target.tile() };
+}
+
+/**
+ * Naval build-up: a sonar station and a mine by a port, an oil rig on an oil
+ * pocket p holds, or a boat to the nearest pocket to take it.
+ */
+function navalIntent(game: Game, p: Player, rand: PseudoRandom): Intent | null {
+  const ports = p
+    .units(UnitType.Port)
+    .filter((u) => u.isActive() && !u.isUnderConstruction());
+  const port = pick(rand, ports);
+  const ownPocket = [...p.borderTiles()].find((t) => game.isOilPocket(t));
+  if (ownPocket !== undefined && p.units(UnitType.OilRig).length === 0) {
+    if (
+      canAfford(game, p, UnitType.OilRig) &&
+      p.canBuild(UnitType.OilRig, ownPocket) !== false
+    ) {
+      return { type: "build_unit", unit: UnitType.OilRig, tile: ownPocket };
+    }
+    return null;
+  }
+  if (port === null) return null;
+  switch (rand.nextInt(0, 3)) {
+    case 0: {
+      if (
+        p.units(UnitType.SonarStation).length > 0 ||
+        !canAfford(game, p, UnitType.SonarStation)
+      ) {
+        return null;
+      }
+      const shore = pick(
+        rand,
+        [...p.borderTiles()].filter((t) => game.isShore(t)),
+      );
+      if (
+        shore === null ||
+        p.canBuild(UnitType.SonarStation, shore) === false
+      ) {
+        return null;
+      }
+      return { type: "build_unit", unit: UnitType.SonarStation, tile: shore };
+    }
+    case 1: {
+      const water = nearbyWater(game, port.tile(), rand);
+      if (
+        water === null ||
+        p.units(UnitType.NavalMine).length >= 2 ||
+        !canAfford(game, p, UnitType.NavalMine) ||
+        p.canBuild(UnitType.NavalMine, water) === false
+      ) {
+        return null;
+      }
+      return { type: "build_unit", unit: UnitType.NavalMine, tile: water };
+    }
+    default: {
+      if (ownPocket !== undefined) return null;
+      const pockets = [...game.oilPockets()].sort(
+        (a, b) =>
+          game.manhattanDist(port.tile(), game.ref(a.x, a.y)) -
+          game.manhattanDist(port.tile(), game.ref(b.x, b.y)),
+      );
+      const pocket = pockets[0];
+      if (pocket === undefined) return null;
+      const dst = game.ref(pocket.x + pocket.radius, pocket.y);
+      if (game.hasOwner(dst)) return null;
+      return { type: "boat", troops: p.troops() / 5, dst };
+    }
+  }
+}
+
 function moveWarshipIntent(
   game: Game,
   p: Player,
@@ -482,6 +593,29 @@ function playIntent(game: Game, p: Player, rand: PseudoRandom): Intent | null {
   ) {
     const bombIntent = launchBombIntent(game, p, rand, other);
     if (bombIntent !== null) return bombIntent;
+  }
+
+  if (
+    own([UnitType.Port]).length > 0 &&
+    own([UnitType.Submarine]).length === 0 &&
+    rand.chance(3)
+  ) {
+    const subIntent = buildSubmarineIntent(game, p, rand);
+    if (subIntent !== null) return subIntent;
+  }
+  if (
+    own([UnitType.MissileSilo, UnitType.Submarine]).some(
+      (a) => !a.isUnderConstruction() && !a.isInCooldown(),
+    ) &&
+    rand.chance(3)
+  ) {
+    const strike = strikeIntent(game, p, rand);
+    if (strike !== null) return strike;
+  }
+
+  if (rand.chance(4)) {
+    const naval = navalIntent(game, p, rand);
+    if (naval !== null) return naval;
   }
 
   switch (rand.nextInt(0, 22)) {

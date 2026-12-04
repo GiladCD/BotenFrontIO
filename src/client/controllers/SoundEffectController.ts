@@ -178,6 +178,16 @@ export class SoundEffectController implements Controller {
       case UnitType.Factory:
         if (unit.owner() === myPlayer) this.emit("build-factory");
         break;
+      case UnitType.Submarine:
+        if (unit.owner() === myPlayer) this.emit("build-warship");
+        break;
+      case UnitType.SonarStation:
+      case UnitType.OilRig:
+        if (unit.owner() === myPlayer) this.emit("build-port");
+        break;
+      case UnitType.NavalMine:
+        if (unit.owner() === myPlayer) this.emit("build-defense-post");
+        break;
       case UnitType.TransportShip:
         if (unit.owner() === myPlayer) this.emit("transport-ship");
         break;

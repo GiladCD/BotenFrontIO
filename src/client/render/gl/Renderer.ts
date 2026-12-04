@@ -14,6 +14,7 @@ import type { Config } from "@openfront/engine-lib/configuration/Config";
 import { translateText } from "../../Utils";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type {
+  AimOverlayData,
   AttackRingInput,
   BonusEvent,
   ConquestFx,
@@ -29,8 +30,10 @@ import type {
   TerrainRect,
   UnitState,
 } from "../types";
+import { UT_SUBMARINE } from "../types/UnitType";
 import { Camera } from "./Camera";
 import { GLUnavailableError, initGL } from "./initGL";
+import { AimOverlayPass } from "./passes/AimOverlayPass";
 import { BarPass } from "./passes/BarPass";
 import { BorderComputePass } from "./passes/BorderComputePass";
 import { BorderStampPass } from "./passes/BorderStampPass";
@@ -143,6 +146,10 @@ export class GPURenderer {
   private selectionBoxPass: SelectionBoxPass;
   private moveIndicatorPass: MoveIndicatorPass;
   private nukeTrajectoryPass: NukeTrajectoryPass;
+  private aimOverlayPass: AimOverlayPass;
+  /** Red rings round submarines about to fire (visible to everyone). */
+  private subAlertPass: AimOverlayPass;
+  private subAlertCount = 0;
   private nukeTelegraphPass: NukeTelegraphPass;
   private heatManager: HeatManager;
   private affiliationPalette: AffiliationPalette;
@@ -284,6 +291,7 @@ export class GPURenderer {
         mountainColor:
           hexToRgb(this.settings.terrain.mountainColor) ?? undefined,
       },
+      header.oilPockets,
     );
 
     // --- Terrain bytes R8UI texture (shared by map-layer passes) ---
@@ -594,6 +602,8 @@ export class GPURenderer {
     this.selectionBoxPass = new SelectionBoxPass(gl);
     this.moveIndicatorPass = new MoveIndicatorPass(gl, this.settings);
     this.nukeTrajectoryPass = new NukeTrajectoryPass(gl, this.settings);
+    this.aimOverlayPass = new AimOverlayPass(gl);
+    this.subAlertPass = new AimOverlayPass(gl);
     this.nukeTelegraphPass = new NukeTelegraphPass(gl, this.settings);
 
     // --- Scene capture target (for night composite) ---
@@ -925,6 +935,7 @@ export class GPURenderer {
     this.samRadiusPass.setTick(gameTick);
     this.barPass.updateBars(units, this.lastStructures, gameTick);
     this.pointLightPass.updateLights(units);
+    this.updateSubAlerts(units);
     this.heatManager.decayHeat();
   }
 
@@ -948,6 +959,7 @@ export class GPURenderer {
       }
       this.samRadiusPass.setAllies(friendly);
       this.unitPass.setAllies(friendly);
+      this.barPass.setAllies(friendly);
     }
   }
 
@@ -1089,6 +1101,29 @@ export class GPURenderer {
     this.nukeTrajectoryPass.update(data);
   }
 
+  /** A spinning red ring round every submarine getting ready to fire. */
+  private updateSubAlerts(units: Map<number, UnitState>): void {
+    const zones: AimOverlayData["zones"] = [];
+    for (const u of units.values()) {
+      if (!u.isActive || !u.subLaunching || u.unitType !== UT_SUBMARINE) {
+        continue;
+      }
+      const x = u.pos % this.mapW;
+      zones.push({ x, y: (u.pos - x) / this.mapW, r: 9 });
+    }
+    if (zones.length === 0 && this.subAlertCount === 0) return;
+    this.subAlertCount = zones.length;
+    this.subAlertPass.update(
+      zones.length === 0
+        ? null
+        : { kind: "cruise", launchers: [], zones, route: null, doomed: false },
+    );
+  }
+
+  updateAimOverlay(data: AimOverlayData | null): void {
+    this.aimOverlayPass.update(data);
+  }
+
   updateNukeTelegraphs(data: NukeTelegraphData[]): void {
     this.nukeTelegraphPass.update(data);
   }
@@ -1135,6 +1170,7 @@ export class GPURenderer {
     this.structurePass.setLocalPlayer(id);
     this.affiliationPalette.setLocalPlayer(id);
     this.unitPass.setLocalPlayer(id);
+    this.barPass.setLocalPlayer(id);
     this.railroadPass.setLocalPlayer(id);
   }
 
@@ -1365,6 +1401,8 @@ export class GPURenderer {
     this.samRadiusPass.draw(cam);
     this.rangeCirclePass.draw(cam);
     this.nukeTrajectoryPass.draw(cam);
+    this.subAlertPass.draw(cam);
+    this.aimOverlayPass.draw(cam);
     this.crosshairPass.draw(cam);
     if (pe.structure) this.structurePass.draw(cam, zoom);
     if (pe.structure) this.structureLevelPass.draw(cam, zoom);
@@ -1513,6 +1551,8 @@ export class GPURenderer {
     this.selectionBoxPass.dispose();
     this.moveIndicatorPass.dispose();
     this.nukeTrajectoryPass.dispose();
+    this.aimOverlayPass.dispose();
+    this.subAlertPass.dispose();
     this.nukeTelegraphPass.dispose();
     this.barPass.dispose();
     disposeGPUResources(this.gl, this.res);
